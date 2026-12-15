@@ -1,7 +1,6 @@
 name: pages
 
 # The demo and the API reference on GitHub Pages: https://<owner>.github.io/<repo>/
-# Skipped while the repository is private (Pages needs it public on a free plan).
 on:
   push:
     branches: [main]
@@ -34,10 +33,18 @@ jobs:
       - name: API reference (engine)
         working-directory: chart-engine
         run: npx -y typedoc@0.28 --entryPoints src/index.ts --tsconfig tsconfig.json --out "$GITHUB_WORKSPACE/site/api/engine" --excludeInternal --name "Bathy chart engine" --readme README.md --treatWarningsAsErrors
+      # The compute API refers to the indicator metadata generated from the WebAssembly build.
+      - name: Toolchain (rust-toolchain.toml)
+        working-directory: chart-compute
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: chart-compute
       - name: API reference (compute)
         working-directory: chart-compute
         run: |
           npm ci --no-audit --no-fund
+          npm run build:wasm
           npx -y typedoc@0.28 --entryPoints ts/index.ts --tsconfig tsconfig.json --out "$GITHUB_WORKSPACE/site/api/compute" --excludeInternal --name "Bathy compute" --readme README.md --treatWarningsAsErrors
       - uses: actions/upload-pages-artifact@v3
         with:
