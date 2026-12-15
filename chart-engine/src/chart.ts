@@ -1,4 +1,4 @@
-import { parseColor } from './core/color';
+import { parseColor, toCss, withAlpha } from './core/color';
 import { TimeGaps } from './core/gaps';
 import { CONTEXT_ATTRIBUTES, type SharedContext } from './gl/shared';
 import { followTime, mergeRange, TimeScale, type PriceScale, type Range } from './core/scale';
@@ -58,9 +58,21 @@ export type ChartOptions = {
    * one of its own: for pages with many charts, where browsers would otherwise drop contexts.
    */
   context?: SharedContext;
+  /** Large faint text in the middle of the main pane, such as the symbol and interval. */
+  watermark?: Watermark | null;
 };
 
 /** What moved the view: the user (drag, wheel, keys), an API call, following the newest data, or a resize. */
+/** See {@link ChartOptions.watermark}. */
+export type Watermark = {
+  /** One line per `\n`. */
+  text: string;
+  /** Default: the theme's muted text at 12% opacity. */
+  color?: string;
+  /** CSS px (default 48); later lines are drawn at 60% of it. */
+  fontSize?: number;
+};
+
 export type ViewportSource = 'user' | 'api' | 'follow' | 'resize';
 /** The point under the crosshair: data coordinates, the pane it is in, and pane-local CSS pixels. */
 export type CrosshairEvent = { time: number; price: number; pane: Pane; paneIndex: number; x: number; y: number };
@@ -103,6 +115,7 @@ export class Chart {
   private renderer: Renderer | null = null;
   private grids = new WeakMap<Pane, RectBatch>();
   private theme: Theme;
+  private watermark: Watermark | null;
   private options: Required<
     Omit<
       ChartOptions,
@@ -116,6 +129,7 @@ export class Chart {
       | 'locale'
       | 'formatTime'
       | 'context'
+      | 'watermark'
     >
   > & { earliest: number | null; latest: number | null; pixelRatio: number | null };
   private following: boolean;
@@ -168,6 +182,7 @@ export class Chart {
     options: ChartOptions = {},
   ) {
     this.theme = options.theme ?? DARK_THEME;
+    this.watermark = options.watermark ?? null;
     this.options = {
       axisWidth: options.axisWidth ?? 72,
       priceAxis: options.priceAxis ?? 'right',
@@ -328,6 +343,12 @@ export class Chart {
   /** Switch colours and fonts; takes effect on the next frame. */
   setTheme(theme: Theme) {
     this.theme = theme;
+    this.requestRender();
+  }
+
+  /** Show, change or (null) remove the watermark; takes effect on the next frame. */
+  setWatermark(watermark: Watermark | null) {
+    this.watermark = watermark;
     this.requestRender();
   }
 
@@ -752,6 +773,7 @@ export class Chart {
     const plotW = this.plotWidth();
     const ticks = timeTicks(this.time, plotW, this.zone, 84, this.time.axisSpan);
     if (this.time.gaps.count) ticks.ticks = ticksAcrossGaps(ticks.ticks, this.time.gaps, (t) => this.time.toX(t), 60);
+    this.drawWatermark(plotW);
 
     const ease = this.reducedMotion ? 1 : 1 - Math.exp(-dt / 90);
     for (const pane of this.panes) {
@@ -885,6 +907,29 @@ export class Chart {
     return moving;
   }
 
+  private drawWatermark(plotW: number) {
+    const mark = this.watermark;
+    const pane = this.panes[0];
+    if (!mark?.text || !pane) return;
+    const ctx = this.overlay;
+    const theme = this.theme;
+    const size = mark.fontSize ?? 48;
+    const lines = mark.text.split('\n');
+    const sizes = lines.map((_, i) => (i === 0 ? size : Math.round(size * 0.6)));
+    const total = sizes.reduce((a, b) => a + b * 1.2, 0);
+    let y = pane.top + pane.height / 2 - total / 2;
+    ctx.save();
+    ctx.fillStyle = mark.color ?? toCss(withAlpha(parseColor(theme.mutedText), 0.12));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    lines.forEach((line, i) => {
+      ctx.font = `600 ${sizes[i]}px ${theme.fontFamily}`;
+      ctx.fillText(line, plotW / 2, y + sizes[i]! * 0.1, plotW - 16);
+      y += sizes[i]! * 1.2;
+    });
+    ctx.restore();
+  }
+
   private drawGrid(pane: Pane, times: number[], prices: number[], r: Renderer, width: number, height: number) {
     let batch = this.grids.get(pane);
     if (!batch) {
@@ -892,6 +937,11 @@ export class Chart {
       this.grids.set(pane, batch);
     }
     const color = parseColor(this.theme.grid);
+    // A fully transparent grid colour turns the grid off.
+    if (color[3] === 0) {
+      batch.count = 0;
+      return;
+    }
     const scale = pane.scale('right');
     const t0 = this.time.from;
     const p0 = scale.from;

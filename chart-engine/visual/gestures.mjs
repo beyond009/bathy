@@ -3,6 +3,7 @@
 // No flick: its speed comes from real event timestamps (test/input.test.ts covers it).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -62,13 +63,11 @@ export async function gestures(dist) {
   const steps = [];
   const shot = async (label) => {
     await settle();
-    steps.push({
-      label,
-      hash: createHash('sha256')
-        .update(await chart.screenshot())
-        .digest('hex')
-        .slice(0, 16),
-    });
+    const png = await chart.screenshot();
+    // VISUAL_SHOTS=<dir> keeps each step's picture there, for looking at a change by eye.
+    if (process.env.VISUAL_SHOTS)
+      await writeFile(`${process.env.VISUAL_SHOTS}/${String(steps.length + 1).padStart(2, '0')} ${label}.png`, png);
+    steps.push({ label, hash: createHash('sha256').update(png).digest('hex').slice(0, 16) });
   };
   const drag = async (from, to, steps = 6) => {
     await page.mouse.move(...at(...from));
@@ -240,6 +239,24 @@ export async function gestures(dist) {
   await shot('time gaps set');
   await page.evaluate(() => window.demo.chart().setTimeGaps?.(null));
   await shot('time gaps cleared');
+  // Appearance: own wick colours, a watermark, another background and no grid; then back.
+  await page.evaluate(() => {
+    const c = window.demo.chart();
+    const k = c.main.layers.find((l) => 'candleStyle' in l);
+    window.savedTheme = c.currentTheme;
+    k.setOptions({ upColor: '#26a69a', downColor: '#ef5350', wickUpColor: '#e6edf3', wickDownColor: '#e6edf3' });
+    c.setWatermark({ text: 'BTCUSDT\n1m' });
+    c.setTheme({ ...c.currentTheme, background: '#131722', grid: 'transparent' });
+  });
+  await shot('appearance: wick colours, watermark, no grid');
+  await page.evaluate(() => {
+    const c = window.demo.chart();
+    const k = c.main.layers.find((l) => 'candleStyle' in l);
+    k.setOptions({ upColor: '#2ebd85', downColor: '#f6465d', wickUpColor: null, wickDownColor: null });
+    c.setWatermark(null);
+    c.setTheme(window.savedTheme);
+  });
+  await shot('appearance restored');
   // The same chart through a WebGL context shared with others draws the same pixels.
   // Both builds get the same bars, all closed (no ticking countdown).
   await page.evaluate(() => {

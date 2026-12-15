@@ -13,7 +13,8 @@ export function parseColor(input: string): RGBA {
   const value = input.trim().toLowerCase();
   let out: RGBA = [255, 0, 255, 255];
   const hex = /^#([0-9a-f]{3,8})$/.exec(value)?.[1];
-  if (hex && [3, 4, 6, 8].includes(hex.length)) {
+  if (value === 'transparent') out = [0, 0, 0, 0];
+  else if (hex && [3, 4, 6, 8].includes(hex.length)) {
     const full = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex;
     const n = (i: number) => Number.parseInt(full.slice(i * 2, i * 2 + 2), 16);
     out = [n(0), n(1), n(2), full.length === 8 ? n(3) : 255];

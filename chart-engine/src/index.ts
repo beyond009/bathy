@@ -5,6 +5,7 @@ export {
   type CrosshairEvent,
   type Listener,
   type ViewportSource,
+  type Watermark,
 } from './chart';
 export { Pane, type PaneOptions } from './pane';
 export { DARK_THEME, LIGHT_THEME, type Theme } from './theme';

@@ -18,6 +18,7 @@ describe('parseColor', () => {
     expect(parseColor('rgb(1 2 3 / 50%)')).toEqual([1, 2, 3, 128]);
   });
   it('makes mistakes visible instead of transparent', () => expect(parseColor('nope')).toEqual([255, 0, 255, 255]));
+  it('reads transparent', () => expect(parseColor('transparent')).toEqual([0, 0, 0, 0]));
 });
 
 describe('scales', () => {

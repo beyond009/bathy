@@ -2,6 +2,14 @@
 
 The API is not frozen before 1.0: minor versions may change it, and this file says how.
 
+## Unreleased
+
+Engine (`chart-engine`):
+- Candle wick colours of their own: `wickUpColor` / `wickDownColor` (null = the body colour).
+- `watermark` chart option and `setWatermark()`: large faint text in the main pane, such as the
+  symbol and interval.
+- A fully transparent theme `grid` colour (`'transparent'` is now understood) turns the grid off.
+
 ## 0.1.0 (2026-12-15)
 
 First release, published on npm as `bathy-chart` and `bathy-compute`.

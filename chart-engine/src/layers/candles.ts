@@ -31,6 +31,9 @@ export type CandleOptions = LayerOptions & {
   interval: number;
   upColor?: string;
   downColor?: string;
+  /** Wick colour of rising / falling bars (default: their body colour). OHLC bars use the body colours. */
+  wickUpColor?: string | null;
+  wickDownColor?: string | null;
   /** Fraction of the slot left empty on each side of a body. */
   gap?: number;
   /** Default 'candles'. */
@@ -68,6 +71,8 @@ export class CandleLayer extends Layer {
   interval: number;
   private up: RGBA;
   private down: RGBA;
+  private wickUp: RGBA | null;
+  private wickDown: RGBA | null;
   private gap: number;
   private style: CandleStyle;
   private lineColor: string;
@@ -98,6 +103,8 @@ export class CandleLayer extends Layer {
     this.interval = options.interval;
     this.up = parseColor(options.upColor ?? '#2ebd85');
     this.down = parseColor(options.downColor ?? '#f6465d');
+    this.wickUp = options.wickUpColor ? parseColor(options.wickUpColor) : null;
+    this.wickDown = options.wickDownColor ? parseColor(options.wickDownColor) : null;
     this.gap = options.gap ?? 0.15;
     this.style = options.style ?? 'candles';
     this.lineColor = options.lineColor ?? '#5b9cf6';
@@ -135,6 +142,10 @@ export class CandleLayer extends Layer {
     if (options.interval !== undefined) this.interval = options.interval;
     if (options.upColor) this.up = parseColor(options.upColor);
     if (options.downColor) this.down = parseColor(options.downColor);
+    // null clears a wick colour back to the body colour.
+    if (options.wickUpColor !== undefined) this.wickUp = options.wickUpColor ? parseColor(options.wickUpColor) : null;
+    if (options.wickDownColor !== undefined)
+      this.wickDown = options.wickDownColor ? parseColor(options.wickDownColor) : null;
     if (options.gap !== undefined) this.gap = options.gap;
     if (options.lineColor) this.lineColor = options.lineColor;
     if (options.lineWidth !== undefined) this.lineWidth = options.lineWidth;
@@ -480,6 +491,7 @@ export class CandleLayer extends Layer {
   ) {
     const p = this.priceOrigin;
     const color = c >= o ? this.up : this.down;
+    const wick = (c >= o ? this.wickUp : this.wickDown) ?? color;
     const line = -Math.max(1, Math.round(dpr));
     const mid = t + w / 2;
     const left = t + w * this.gap;
@@ -494,8 +506,8 @@ export class CandleLayer extends Layer {
         return;
       case 'hollow':
         // Wick above and below the body, so it never shows through a hollow one.
-        batch.set(at, mid, mid, top - p, h - p, line, 1, color);
-        batch.set(at + 1, mid, mid, l - p, bottom - p, line, 1, color);
+        batch.set(at, mid, mid, top - p, h - p, line, 1, wick);
+        batch.set(at + 1, mid, mid, l - p, bottom - p, line, 1, wick);
         if (c >= o) {
           batch.set(at + 2, left, left, bottom - p, top - p, line, 1, color);
           batch.set(at + 3, right, right, bottom - p, top - p, line, 1, color);
@@ -507,7 +519,7 @@ export class CandleLayer extends Layer {
         }
         return;
       default:
-        batch.set(at, mid, mid, l - p, h - p, line, 1, color);
+        batch.set(at, mid, mid, l - p, h - p, line, 1, wick);
         batch.set(at + 1, left, right, o - p, c - p, bodyMin, 1, color);
     }
   }
