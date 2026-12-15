@@ -1,0 +1,45 @@
+name: publish
+
+# Publishes bathy-chart and bathy-compute to npm with npm's trusted publishing (OIDC): no token is
+# stored anywhere. Each package lists this repository and workflow as its trusted publisher on
+# npmjs.com. Run it by hand after bumping `version` in a package.json; a version that is already
+# on npm is skipped, so running it again is harmless.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust-toolchain.toml)
+        working-directory: chart-compute
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: chart-compute
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5 or later.
+      - run: npm install -g npm@^11.5
+      - name: Engine (bathy-chart)
+        working-directory: chart-engine
+        run: |
+          npm ci --no-audit --no-fund
+          ../.github/scripts/publish-if-new.sh
+      - name: Compute (bathy-compute)
+        working-directory: chart-compute
+        run: |
+          npm ci --no-audit --no-fund
+          ../.github/scripts/publish-if-new.sh

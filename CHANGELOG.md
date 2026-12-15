@@ -4,7 +4,7 @@ The API is not frozen before 1.0: minor versions may change it, and this file sa
 
 ## 0.1.0 (2026-12-15)
 
-First release, published on npm as `bathy` and `bathy-compute`.
+First release, published on npm as `bathy-chart` and `bathy-compute`.
 
 Engine (`chart-engine`):
 - WebGL2 renderer with GPU-side view transforms: candles, histograms, lines, bands, cells

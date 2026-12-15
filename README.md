@@ -1,5 +1,10 @@
 # Bathy
 
+[![bathy-chart on npm](https://img.shields.io/npm/v/bathy-chart?label=bathy-chart)](https://www.npmjs.com/package/bathy-chart)
+[![bathy-compute on npm](https://img.shields.io/npm/v/bathy-compute?label=bathy-compute)](https://www.npmjs.com/package/bathy-compute)
+[![CI](https://github.com/beyond009/bathy/actions/workflows/ci.yml/badge.svg)](https://github.com/beyond009/bathy/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A WebGL2 chart engine for dense order-flow views (candles, footprints, order-book heatmaps,
 volume profiles and indicator panes on one continuous time axis), with an indicator runtime
 written in dependency-free Rust and run as WebAssembly in a worker.
@@ -18,13 +23,13 @@ runtime needs WebAssembly and module workers (Firefox 114+, Safari 15+).
 
 | Directory | What |
 |---|---|
-| [`chart-engine/`](chart-engine/README.md) | `bathy`: the engine: scales, panes, GPU layers, interaction, drawing tools |
+| [`chart-engine/`](chart-engine/README.md) | `bathy-chart`: the engine: scales, panes, GPU layers, interaction, drawing tools |
 | [`chart-compute/`](chart-compute/README.md) | `bathy-compute`: indicator compute core (Rust → WebAssembly) and its worker runtime; its module ABI is the extension point for third-party indicators |
 
 ## Install
 
 ```sh
-npm install bathy            # the chart engine
+npm install bathy-chart      # the chart engine
 npm install bathy-compute    # optional: indicators computed in a worker
 ```
 
@@ -33,7 +38,7 @@ worker as files next to its code; bundlers that understand `new URL(..., import.
 (Vite, webpack 5, Rollup, esbuild with a plugin) emit them as assets.
 
 ```ts
-import { Chart } from 'bathy';
+import { Chart } from 'bathy-chart';
 
 const chart = new Chart(document.getElementById('chart')!);
 chart.main.addCandles({ interval: 60_000_000 }).setData(bars); // times in µs since the epoch

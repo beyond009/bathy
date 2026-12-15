@@ -1,5 +1,5 @@
 {
-  "name": "bathy",
+  "name": "bathy-chart",
   "version": "0.1.0",
   "description": "WebGL2 financial chart engine for dense order-flow visualizations: continuous time axis, GPU-side view transforms, declarative render layers.",
   "keywords": [

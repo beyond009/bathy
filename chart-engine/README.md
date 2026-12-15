@@ -45,7 +45,7 @@ Chart ─ TimeScale (shared)                      Canvas2D overlay: axes, labels
 ## Usage
 
 ```ts
-import { Chart, gapsFromBars, SharedContext } from 'bathy';
+import { Chart, gapsFromBars, SharedContext } from 'bathy-chart';
 
 const chart = new Chart(container, { earliest: historyStartMicros });
 const candles = chart.main.addCandles({ interval: 60_000_000 });
