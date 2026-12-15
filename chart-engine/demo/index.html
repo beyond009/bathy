@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>chart-engine demo</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0e1521;
+        color: #cbd5e1;
+        font:
+          12px ui-monospace,
+          Menlo,
+          monospace;
+      }
+      body {
+        display: grid;
+        grid-template-rows: auto 1fr;
+      }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 10px;
+        border-bottom: 1px solid #293648;
+        flex-wrap: wrap;
+      }
+      button,
+      select {
+        color: inherit;
+        background: #172131;
+        border: 1px solid #293648;
+        border-radius: 4px;
+        padding: 3px 8px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        border-color: #2ebd85;
+        color: #2ebd85;
+      }
+      #stats {
+        margin-left: auto;
+        color: #94a3b8;
+      }
+      #chart {
+        min-height: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>chart-engine</strong>
+      <label
+        >bars
+        <select id="bars">
+          <option>10000</option>
+          <option selected>100000</option>
+          <option>500000</option>
+          <option>1000000</option>
+        </select></label
+      >
+      <button id="live" aria-pressed="false">Simulate live</button>
+      <button id="latest">Latest</button>
+      <button
+        id="sessions"
+        aria-pressed="false"
+        title="Keep only 14:30–21:00 UTC on weekdays and leave the rest out of the axis"
+      >
+        Stock sessions
+      </button>
+      <button id="footprint">Zoom to footprint</button>
+      <button id="bench">Benchmark pan</button>
+      <button id="wide">Benchmark whole history</button>
+      <span id="stats"></span>
+    </header>
+    <div id="chart"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

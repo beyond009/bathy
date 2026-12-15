@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: chart-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: chart-engine/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck, lint, unit tests
+        run: npm run check
+      - name: Library build (ES module + declarations)
+        run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Gestures and pan benchmark (headless Chromium)
+        run: npm run test:visual
+
+  compute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: chart-compute
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: chart-compute
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: chart-compute/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Rust checks, WebAssembly build, TS checks
+        run: npm run check
+      - name: Library build, bundled by a Vite app
+        run: npm run build

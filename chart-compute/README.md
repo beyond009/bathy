@@ -1,0 +1,123 @@
+# chart-compute
+
+Indicator computation for the Bathy chart engine (`chart-engine`). A dependency-free Rust core compiled
+to WebAssembly, run in a Web Worker behind a small public ABI.
+
+- **Built-in indicators** (`src/catalog.rs`): SMA, EMA, WMA, HMA, VWMA, SuperTrend,
+  Parabolic SAR, Ichimoku Cloud, Aroon, ADX/DMI; Bollinger Bands, %B and BandWidth, Keltner and Donchian Channels,
+  ATR, Historical Volatility; RSI, MACD, Stochastic, Stoch RSI, CCI, Williams %R,
+  ROC, Momentum, Awesome Oscillator; MFI, OBV, Chaikin Money Flow,
+  Accumulation/Distribution. TradingView conventions (SMA-seeded EMA/RMA, Wilder
+  smoothing, population standard deviation). Historical Volatility is annualised
+  from the candles' own spacing over 365 days (crypto trades every day).
+- **TypeScript runtime** (`ts/`): validates modules, runs them in a worker with a
+  time budget, and isolates failures per indicator.
+- **The ABI is the extension point.** The built-in module is its reference
+  implementation; community modules implement the same contract and load through
+  the same client, worker and validation.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/ta.rs` | TA primitives on `f64` columns (sma, ema, rma, wma, stdev, rsi, atr, …) |
+| `src/catalog.rs` | Built-in module: `META` JSON and compute dispatch |
+| `src/lib.rs` | ABI exports |
+| `ts/abi.ts` | `meta` types and strict validation |
+| `ts/module.ts` | Instantiates a module (no imports allowed) and calls it safely |
+| `ts/protocol.ts`, `ts/worker.ts`, `ts/client.ts` | Worker protocol, worker entry, main-thread client |
+| `ts/builtin.ts` | Built-in meta, available synchronously (generated from the WASM) |
+
+## Build and test
+
+Requires Rust 1.95 with the `wasm32-unknown-unknown` target (pinned by `rust-toolchain.toml`).
+
+```sh
+npm run build:wasm   # cargo build → dist/chart_compute.wasm, then dist/builtin-meta.ts
+npm test             # TS runtime against the real WASM
+cargo test           # Rust unit tests
+npm run check        # fmt, clippy -D warnings, tests, wasm build, typecheck, lint
+npm run build        # lib/: JS + declarations + the WASM, then a Vite app bundles it (worker and .wasm as assets)
+```
+
+`lib/` keeps the source layout (`lib/ts/*.js`, `lib/dist/`), so the worker and the WebAssembly module are
+found with `new URL(…, import.meta.url)`, which bundlers (Vite, webpack 5, Rollup) turn into assets.
+`scripts/consumer` is that app; open its build (`npx vite preview --outDir lib-consumer`) to see an SMA
+computed in the worker.
+
+The frontend Docker image builds the WASM in a Rust stage; nothing generated is committed.
+
+## ABI v1 — writing an indicator module
+
+A module is a WebAssembly binary with **no imports** (no network, DOM or host
+calls) that exports `memory` and:
+
+| Export | Signature | Meaning |
+|---|---|---|
+| `cc_abi_version` | `() -> u32` | `1` |
+| `cc_alloc` | `(bytes: usize) -> *mut u8` | 8-byte aligned buffer for the host |
+| `cc_free` | `(ptr, bytes)` | Release a `cc_alloc` buffer |
+| `cc_meta_ptr`, `cc_meta_len` | `() -> *const u8`, `() -> usize` | UTF-8 JSON describing the module |
+| `cc_compute` | see below | Run one indicator |
+
+```text
+cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i32
+```
+
+- `input`: six `f64` columns of `len` values, back to back —
+  time (µs since epoch), open, high, low, close, volume.
+- `params`: `n_params` `f64` values in `meta` order; a `source` parameter is its
+  index in `meta.sources`. Values arrive clamped to the declared range.
+- `output`: write `n_outputs` columns of `len` values in `meta` order. `NaN` means
+  "no value" (warm-up, gaps); non-finite values are treated as `NaN`.
+- Return the number of outputs written, or `-1` unknown id, `-2` output count
+  mismatch, `-3` bad arguments.
+
+### `meta` JSON
+
+```json
+{
+  "abi": 1, "module": "community", "version": "1.0.0",
+  "sources": ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"],
+  "indicators": [{
+    "id": "my-rsi", "name": "My RSI", "short": "mRSI", "category": "momentum",
+    "placement": "pane",
+    "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 14, "min": 1, "max": 500 },
+                { "key": "source", "label": "Source", "kind": "source", "default": "close" } ],
+    "outputs": [ { "key": "value", "label": "RSI", "style": "line", "color": "#a78bfa" } ],
+    "levels": [ { "value": 70 }, { "value": 30 } ],
+    "range": { "min": 0, "max": 100 }
+  }]
+}
+```
+
+| Field | Notes |
+|---|---|
+| `placement` | `overlay` (on the candles' price scale) or `pane` (own pane) |
+| `params[].kind` | `int` / `float` (with `min`, `max`, `default`, optional `step`) or `source` |
+| `outputs[].style` | `line`, `histogram` (`negativeColor` colours negative bars) or `dots` (one dot per bar, e.g. Parabolic SAR; dots do not stretch a pane's scale) |
+| `outputs[].offset` | optional `{ bars, param?, scale? }`: draw value i at bar i + `bars` + `scale` × the int parameter `param` (Ichimoku spans ahead of and behind price); past the last bar it continues at the bar spacing |
+| `fills` | `{ from, to, color, opacity, twoTone? }` — shaded area between two outputs with the same offset; `twoTone` uses `to`'s colour where `to` is on top |
+| `levels` | Horizontal reference lines |
+| `range` | Values a pane always shows (e.g. 0–100) |
+
+Ids are lowercase (`[a-z0-9_.-]`), keys are identifiers, colours are `#rrggbb`.
+`ts/abi.ts` (`parseMeta`) is the authoritative validator; a module that fails it is
+not loaded.
+
+### How studies refer to indicators
+
+A chart study stores `scriptId: "<module>:<indicator>"` (e.g. `builtin:rsi`) with
+its parameters as `p:<key>` and colours as `c:<output>`. Unknown modules are kept
+untouched in saved settings, so a study survives until its module is available.
+Settings panels, legends and chart layers are generated from `meta`; adding an
+indicator needs no UI code.
+
+### Not yet
+
+Publishing, versioning and review of community modules (and a script language that
+compiles to this ABI) are planned in `docs/CHART_ENGINE_PLAN.md` (M5).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

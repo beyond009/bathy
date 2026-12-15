@@ -1,0 +1,68 @@
+{
+  "name": "bathy",
+  "version": "0.1.0",
+  "description": "WebGL2 financial chart engine for dense order-flow visualizations: continuous time axis, GPU-side view transforms, declarative render layers.",
+  "keywords": [
+    "chart",
+    "webgl",
+    "webgl2",
+    "trading",
+    "candlestick",
+    "order-flow",
+    "footprint",
+    "heatmap",
+    "finance"
+  ],
+  "homepage": "https://github.com/beyond009/bathy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beyond009/bathy.git",
+    "directory": "chart-engine"
+  },
+  "bugs": {
+    "url": "https://github.com/beyond009/bathy/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "bathy-source": "./src/index.ts",
+      "types": "./dist/lib/index.d.ts",
+      "default": "./dist/lib/index.js"
+    }
+  },
+  "types": "./dist/lib/index.d.ts",
+  "files": [
+    "dist/lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite demo --host 127.0.0.1",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "vite build -c vite.lib.config.ts --logLevel warn && tsc -p tsconfig.build.json && node visual/build-check.mjs",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm run test",
+    "test:visual": "node visual/check.mjs",
+    "visual:compare": "node visual/compare.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepublishOnly": "npm run check && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.8.0",
+    "jsdom": "^29.1.1",
+    "playwright": "^1.62.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.65.0",
+    "vite": "^8.1.5",
+    "vitest": "^4.1.10"
+  }
+}

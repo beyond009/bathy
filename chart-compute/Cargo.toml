@@ -1,0 +1,18 @@
+[package]
+name = "chart-compute"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Indicator compute core for the Bathy chart engine: dependency-free Rust, compiled to WebAssembly (and natively for tests and the backend)."
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

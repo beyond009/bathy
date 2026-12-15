@@ -1,0 +1,313 @@
+import { readFileSync } from 'node:fs';
+import {
+  BUILTIN_META,
+  ComputeClient,
+  ComputeModule,
+  createHandler,
+  encodeParams,
+  outputShift,
+  paramSummary,
+  parseMeta,
+  resolveParams,
+  splitScriptId,
+  type WorkerRequest,
+  type WorkerResponse,
+} from '../ts';
+
+const wasm = () => readFileSync(new URL('../dist/chart_compute.wasm', import.meta.url));
+const bytes = (): ArrayBuffer => new Uint8Array(wasm()).slice().buffer;
+
+/** Six columns back to back for a simple rising series. */
+function columns(close: number[]) {
+  const len = close.length;
+  const out = new Float64Array(6 * len);
+  close.forEach((c, i) => {
+    out[i] = i * 60e6;
+    out[len + i] = c;
+    out[2 * len + i] = c + 1;
+    out[3 * len + i] = c - 1;
+    out[4 * len + i] = c;
+    out[5 * len + i] = 10;
+  });
+  return out;
+}
+
+describe('built-in module', () => {
+  it('describes every indicator through a valid meta', async () => {
+    const module = await ComputeModule.load(wasm());
+    expect(module.meta.module).toBe('builtin');
+    expect(module.meta.indicators.map((i) => i.id)).toEqual([
+      'sma',
+      'ema',
+      'wma',
+      'bb',
+      'kc',
+      'dc',
+      'rsi',
+      'macd',
+      'stoch',
+      'stochrsi',
+      'atr',
+      'cci',
+      'mfi',
+      'obv',
+      'willr',
+      'adx',
+      'hma',
+      'vwma',
+      'supertrend',
+      'aroon',
+      'roc',
+      'mom',
+      'ao',
+      'bbpct',
+      'bbw',
+      'hv',
+      'cmf',
+      'ad',
+      'psar',
+      'ichimoku',
+    ]);
+    expect(module.indicator('rsi')).toMatchObject({ placement: 'pane', range: { min: 0, max: 100 } });
+    // The synchronously imported copy is generated from this very module.
+    expect(BUILTIN_META).toEqual(module.meta);
+  });
+
+  it('computes through the ABI with NaN warm-up and no leaked memory', async () => {
+    const module = await ComputeModule.load(wasm());
+    const close = Array.from({ length: 50 }, (_, i) => 100 + i);
+    const [sma] = module.compute('sma', { length: 5 }, columns(close), close.length);
+    expect(Number.isNaN(sma![3]!)).toBe(true);
+    expect(sma![4]).toBe(102);
+    const memory = (module as unknown as { exports: { memory: WebAssembly.Memory } }).exports.memory.buffer.byteLength;
+    for (let i = 0; i < 200; i += 1) module.compute('macd', undefined, columns(close), close.length);
+    expect((module as unknown as { exports: { memory: WebAssembly.Memory } }).exports.memory.buffer.byteLength).toBe(
+      memory,
+    );
+    const [hist, line, signal] = module.compute('macd', undefined, columns(close), close.length);
+    expect(hist![49]).toBeCloseTo(line![49]! - signal![49]!, 12);
+  });
+
+  it('rejects unknown indicators and wrong input sizes', async () => {
+    const module = await ComputeModule.load(wasm());
+    expect(() => module.compute('nope', undefined, columns([1]), 1)).toThrow(/unknown indicator/);
+    expect(() => module.compute('sma', undefined, new Float64Array(5), 1)).toThrow(/six columns/);
+  });
+
+  it('refuses modules that import anything', async () => {
+    // A minimal module importing m.f: () => ().
+    const importing = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 2, 7, 1, 1, 109, 1, 102, 0, 0]);
+    await expect(ComputeModule.load(importing)).rejects.toThrow(/must be pure/);
+  });
+});
+
+describe('meta validation', () => {
+  const valid = {
+    abi: 1,
+    module: 'community',
+    version: '1.0',
+    sources: ['close'],
+    indicators: [
+      {
+        id: 'x',
+        name: 'X',
+        short: 'X',
+        category: 'trend',
+        placement: 'overlay',
+        params: [{ key: 'n', label: 'N', kind: 'int', default: 3, min: 1, max: 9 }],
+        outputs: [
+          { key: 'a', label: 'A', style: 'line', color: '#AABBCC' },
+          { key: 'b', label: 'B', style: 'line', color: '#000000' },
+        ],
+        fills: [{ from: 'a', to: 'b', color: '#ffffff', opacity: 2 }],
+      },
+    ],
+  };
+  it('accepts a well-formed module and normalises it', () => {
+    const meta = parseMeta(JSON.stringify(valid));
+    expect(meta.indicators[0]!.outputs[0]!.color).toBe('#aabbcc');
+    expect(meta.indicators[0]!.fills![0]!.opacity).toBe(1);
+  });
+  it.each([
+    ['wrong abi', { ...valid, abi: 2 }, /abi/],
+    [
+      'bad colour',
+      {
+        ...valid,
+        indicators: [{ ...valid.indicators[0], outputs: [{ key: 'a', label: 'A', style: 'line', color: 'red' }] }],
+      },
+      /#rrggbb/,
+    ],
+    [
+      'fill to nowhere',
+      {
+        ...valid,
+        indicators: [{ ...valid.indicators[0], fills: [{ from: 'a', to: 'zzz', color: '#ffffff', opacity: 0.1 }] }],
+      },
+      /reference outputs/,
+    ],
+    [
+      'default out of range',
+      {
+        ...valid,
+        indicators: [
+          { ...valid.indicators[0], params: [{ key: 'n', label: 'N', kind: 'int', default: 99, min: 1, max: 9 }] },
+        ],
+      },
+      /default outside/,
+    ],
+    ['script-like id', { ...valid, indicators: [{ ...valid.indicators[0], id: '<script>' }] }, /invalid id/],
+    [
+      'unknown style',
+      {
+        ...valid,
+        indicators: [
+          { ...valid.indicators[0], outputs: [{ key: 'a', label: 'A', style: 'area', color: '#000000' }], fills: [] },
+        ],
+      },
+      /line, histogram or dots/,
+    ],
+    [
+      'fractional offset',
+      {
+        ...valid,
+        indicators: [
+          {
+            ...valid.indicators[0],
+            outputs: [{ key: 'a', label: 'A', style: 'line', color: '#000000', offset: { bars: 1.5 } }],
+            fills: [],
+          },
+        ],
+      },
+      /whole number/,
+    ],
+    [
+      'offset by a missing parameter',
+      {
+        ...valid,
+        indicators: [
+          {
+            ...valid.indicators[0],
+            outputs: [{ key: 'a', label: 'A', style: 'line', color: '#000000', offset: { bars: 0, param: 'zz' } }],
+            fills: [],
+          },
+        ],
+      },
+      /int parameter/,
+    ],
+    [
+      'a fill across offsets',
+      {
+        ...valid,
+        indicators: [
+          {
+            ...valid.indicators[0],
+            outputs: [
+              { key: 'a', label: 'A', style: 'line', color: '#000000', offset: { bars: 2 } },
+              { key: 'b', label: 'B', style: 'line', color: '#000000' },
+            ],
+          },
+        ],
+      },
+      /same offset/,
+    ],
+  ])('rejects %s', (_, meta, message) => {
+    expect(() => parseMeta(JSON.stringify(meta))).toThrow(message);
+  });
+  it('reads offsets that follow a parameter', async () => {
+    const module = await ComputeModule.load(wasm());
+    const ichimoku = module.indicator('ichimoku')!;
+    const params = resolveParams(ichimoku, { displacement: 30 }, module.meta.sources);
+    expect(ichimoku.outputs.map((o) => outputShift(o, params))).toEqual([0, 0, -29, 29, 29]);
+    expect(ichimoku.fills).toEqual([{ from: 'leadA', to: 'leadB', color: '#86efac', opacity: 0.12, twoTone: true }]);
+    expect(module.indicator('psar')!.outputs[0]!.style).toBe('dots');
+  });
+});
+
+describe('parameters', () => {
+  it('fills defaults, clamps, rounds and encodes sources by index', async () => {
+    const module = await ComputeModule.load(wasm());
+    const bb = module.indicator('bb')!;
+    expect(resolveParams(bb, { length: 2.6, mult: 99, source: 'evil' }, module.meta.sources)).toEqual({
+      source: 'close',
+      length: 3,
+      mult: 10,
+    });
+    expect(Array.from(encodeParams(bb, { source: 'hlc3' }, module.meta))).toEqual([5, 20, 2]);
+    expect(paramSummary(bb, { source: 'hlc3' }, module.meta.sources)).toBe('BB hlc3 20 2');
+    expect(paramSummary(module.indicator('rsi')!, undefined, module.meta.sources)).toBe('RSI 14');
+  });
+  it('splits script ids', () => {
+    expect(splitScriptId('builtin:rsi')).toEqual({ moduleId: 'builtin', indicatorId: 'rsi' });
+    expect(splitScriptId('community:alice/trend@1.2:ema')).toEqual({
+      moduleId: 'community',
+      indicatorId: 'alice/trend@1.2:ema',
+    });
+    expect(splitScriptId('rsi')).toBeNull();
+  });
+});
+
+describe('worker protocol and client', () => {
+  /** A Worker stand-in running the real handler in order (like worker.ts), optionally never answering. */
+  function fakeWorker(stall = () => false) {
+    const handle = createHandler(() => Promise.resolve(bytes()));
+    let queue: Promise<void> = Promise.resolve();
+    const worker = {
+      onmessage: null as ((event: MessageEvent<WorkerResponse>) => void) | null,
+      terminated: false,
+      postMessage(request: WorkerRequest) {
+        if (stall()) return;
+        queue = queue
+          .then(() => handle(request))
+          .then(({ response }) => {
+            if (!worker.terminated) worker.onmessage?.({ data: response } as MessageEvent<WorkerResponse>);
+          });
+      },
+      terminate() {
+        worker.terminated = true;
+      },
+    };
+    return worker;
+  }
+
+  it('loads a module and isolates failing jobs', async () => {
+    const client = new ComputeClient({ createWorker: () => fakeWorker() });
+    const meta = await client.loadModule('builtin', { url: 'builtin.wasm' });
+    expect(meta.indicators).toHaveLength(30);
+    const close = Array.from({ length: 40 }, (_, i) => 10 + i);
+    const results = await client.compute(columns(close), close.length, [
+      { key: 'a', scriptId: 'builtin:rsi' },
+      { key: 'b', scriptId: 'builtin:nope' },
+      { key: 'c', scriptId: 'other:rsi' },
+    ]);
+    expect('outputs' in results[0]! && results[0].outputs[0]![39]).toBe(100);
+    expect((results[1] as { error: string }).error).toMatch(/unknown indicator/);
+    expect((results[2] as { error: string }).error).toMatch(/not loaded/);
+    client.dispose();
+  });
+
+  it('restarts a stuck worker and reloads its modules', async () => {
+    let stalls = 0;
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    // The first worker answers the load, then hangs on everything else.
+    const client = new ComputeClient({
+      timeoutMs: 50,
+      createWorker: () => {
+        const index = workers.length;
+        const w = fakeWorker(() => index === 0 && stalls++ > 0);
+        workers.push(w);
+        return w;
+      },
+    });
+    await client.loadModule('builtin', { url: 'builtin.wasm' });
+    const close = Array.from({ length: 20 }, (_, i) => i);
+    await expect(client.compute(columns(close), close.length, [{ key: 'a', scriptId: 'builtin:sma' }])).rejects.toThrow(
+      /timed out/,
+    );
+    expect(workers[0]!.terminated).toBe(true);
+    const results = await client.compute(columns(close), close.length, [{ key: 'a', scriptId: 'builtin:sma' }]);
+    expect(workers).toHaveLength(2);
+    expect('outputs' in results[0]!).toBe(true);
+    client.dispose();
+  });
+});

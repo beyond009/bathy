@@ -1,0 +1,67 @@
+{
+  "name": "bathy-compute",
+  "version": "0.1.0",
+  "description": "Indicator compute runtime for the Bathy chart engine: dependency-free Rust compiled to WebAssembly, run in a worker behind a public module ABI.",
+  "keywords": [
+    "indicators",
+    "technical-analysis",
+    "webassembly",
+    "wasm",
+    "worker",
+    "trading",
+    "bathy"
+  ],
+  "homepage": "https://github.com/beyond009/bathy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beyond009/bathy.git",
+    "directory": "chart-compute"
+  },
+  "bugs": {
+    "url": "https://github.com/beyond009/bathy/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "bathy-source": "./ts/index.ts",
+      "types": "./lib/ts/index.d.ts",
+      "default": "./lib/ts/index.js"
+    },
+    "./runtime": {
+      "bathy-source": "./ts/runtime.ts",
+      "types": "./lib/ts/runtime.d.ts",
+      "default": "./lib/ts/runtime.js"
+    }
+  },
+  "types": "./lib/ts/index.d.ts",
+  "files": [
+    "lib/ts",
+    "lib/dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown && mkdir -p dist && cp target/wasm32-unknown-unknown/release/chart_compute.wasm dist/ && node scripts/emit-meta.mjs",
+    "build": "npm run build:wasm && tsc -p tsconfig.build.json && node scripts/build-lib.mjs && node scripts/consumer-check.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && npm run build:wasm && npm run format:check && npm run typecheck && npm run lint && npm run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepublishOnly": "npm run check && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.8.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.65.0",
+    "vitest": "^4.1.10"
+  }
+}

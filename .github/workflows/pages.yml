@@ -1,0 +1,54 @@
+name: pages
+
+# The demo and the API reference on GitHub Pages: https://<owner>.github.io/<repo>/
+# Skipped while the repository is private (Pages needs it public on a free plan).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Demo
+        working-directory: chart-engine
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build demo --outDir "$GITHUB_WORKSPACE/site" --emptyOutDir --base ./
+      - name: API reference (engine)
+        working-directory: chart-engine
+        run: npx -y typedoc@0.28 --entryPoints src/index.ts --tsconfig tsconfig.json --out "$GITHUB_WORKSPACE/site/api/engine" --excludeInternal --name "Bathy chart engine" --readme README.md --treatWarningsAsErrors
+      - name: API reference (compute)
+        working-directory: chart-compute
+        run: |
+          npm ci --no-audit --no-fund
+          npx -y typedoc@0.28 --entryPoints ts/index.ts --tsconfig tsconfig.json --out "$GITHUB_WORKSPACE/site/api/compute" --excludeInternal --name "Bathy compute" --readme README.md --treatWarningsAsErrors
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
