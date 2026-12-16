@@ -135,6 +135,7 @@ values inside a column are `NaN`, never `0`.
 | `volume`, `quote_volume` | Traded volume (base units), traded value (quote units) |
 | `trades` | Number of trades |
 | `buy_volume`, `sell_volume` | Volume of trades initiated by buyers / sellers (takers), base units |
+| `buy_quote_volume`, `sell_quote_volume` | Value of those trades, quote units |
 | `open_interest` | Open interest at the bar close, base units |
 | `funding_rate` | Funding rate in force at the bar close (0.0001 = 0.01 %) |
 | `liquidations_long`, `liquidations_short` | Value of long / short positions liquidated during the bar, quote units |

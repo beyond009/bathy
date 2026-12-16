@@ -30,6 +30,7 @@ Compute (`chart-compute`):
   may declare a `window` in `meta` (ABI 2); those are computed over just the bars the newest
   values depend on, and `tailStart()` tells a host how many bars to send. Windows declared for
   17 built-in indicators and 4 of the example's.
+- Standard inputs `buy_quote_volume` and `sell_quote_volume`: taker buy / sell value in quote units.
 
 ## 0.1.0 (2026-12-15)
 

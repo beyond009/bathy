@@ -29,6 +29,8 @@ export const STANDARD_INPUTS: Readonly<Record<string, string>> = {
   trades: 'Number of trades',
   buy_volume: 'Volume of trades initiated by buyers (taker buys), base units',
   sell_volume: 'Volume of trades initiated by sellers (taker sells), base units',
+  buy_quote_volume: 'Value of trades initiated by buyers (taker buys), quote units',
+  sell_quote_volume: 'Value of trades initiated by sellers (taker sells), quote units',
   open_interest: 'Open interest at the bar close, base units',
   funding_rate: 'Funding rate in force at the bar close, as a fraction (0.0001 = 0.01 %)',
   liquidations_long: 'Value of long positions liquidated during the bar, quote units',
