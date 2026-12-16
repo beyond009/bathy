@@ -23,6 +23,13 @@ Compute (`chart-compute`):
 - Output styles `markers` (signals: an arrow under the bar for positive values, over it for
   negative ones, with optional short text) and `barColor` (paints the bar `colors[value]`). The
   example module gains `absorption` (markers) and `imbalance-bars` (bar colours).
+- Sandbox limits (`DEFAULT_LIMITS`, `limits` option): modules above 2 MB are refused, and memory
+  is capped at 256 MB by writing the cap into the module's memory section before compiling. A
+  module that traps fails that call only; the next call gets a fresh instance.
+- Incremental compute: `from` on `compute` and on jobs returns only the newest values. Indicators
+  may declare a `window` in `meta` (ABI 2); those are computed over just the bars the newest
+  values depend on, and `tailStart()` tells a host how many bars to send. Windows declared for
+  17 built-in indicators and 4 of the example's.
 
 ## 0.1.0 (2026-12-15)
 

@@ -16,7 +16,7 @@ const META: &str = r##"{
   "indicators": [
     {
       "id": "delta", "name": "Volume delta", "short": "Delta", "category": "orderflow",
-      "placement": "pane", "inputs": ["buy_volume", "sell_volume"], "params": [],
+      "placement": "pane", "inputs": ["buy_volume", "sell_volume"], "window": { "bars": 1 }, "params": [],
       "outputs": [{ "key": "delta", "label": "Delta", "style": "histogram", "color": "#3fb68b", "negativeColor": "#e5534b" }],
       "levels": [{ "value": 0 }]
     },
@@ -28,7 +28,7 @@ const META: &str = r##"{
     },
     {
       "id": "oi-price", "name": "Open interest vs price change", "short": "OI vs price", "category": "orderflow",
-      "placement": "pane", "inputs": ["close", "open_interest"],
+      "placement": "pane", "inputs": ["close", "open_interest"], "window": { "bars": 1, "params": ["length"] },
       "params": [{ "key": "length", "label": "Bars", "kind": "int", "default": 24, "min": 1, "max": 1000 }],
       "outputs": [
         { "key": "oi", "label": "OI change %", "style": "histogram", "color": "#f2a93b", "negativeColor": "#8b98a5" },
@@ -38,7 +38,7 @@ const META: &str = r##"{
     },
     {
       "id": "absorption", "name": "Absorption", "short": "Absorption", "category": "orderflow",
-      "placement": "overlay", "inputs": ["open", "close", "buy_volume", "sell_volume"],
+      "placement": "overlay", "inputs": ["open", "close", "buy_volume", "sell_volume"], "window": { "bars": 1, "params": ["length"] },
       "params": [
         { "key": "length", "label": "Average over bars", "kind": "int", "default": 20, "min": 2, "max": 500 },
         { "key": "factor", "label": "Delta × average", "kind": "float", "default": 2.5, "min": 1, "max": 20, "step": 0.5 }
@@ -47,7 +47,7 @@ const META: &str = r##"{
     },
     {
       "id": "imbalance-bars", "name": "Imbalance bars", "short": "Imbalance", "category": "orderflow",
-      "placement": "overlay", "inputs": ["buy_volume", "sell_volume"],
+      "placement": "overlay", "inputs": ["buy_volume", "sell_volume"], "window": { "bars": 1 },
       "params": [{ "key": "ratio", "label": "Buy / sell ratio", "kind": "float", "default": 3, "min": 1.1, "max": 50, "step": 0.1 }],
       "outputs": [{ "key": "side", "label": "Imbalance", "style": "barColor", "color": "#f2a93b", "colors": ["#00c2ff", "#ff6bd6"] }]
     }

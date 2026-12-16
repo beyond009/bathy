@@ -105,6 +105,7 @@ cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i
 | `fills` | `{ from, to, color, opacity, twoTone? }` — shaded area between two outputs with the same offset; `twoTone` uses `to`'s colour where `to` is on top |
 | `levels` | Horizontal reference lines |
 | `range` | Values a pane always shows (e.g. 0–100) |
+| `window` | optional `{ bars, params? }`: each value depends only on the last `bars` + (sum of the int parameters named) bars, which lets a host recompute just the newest values (see below) |
 
 Signals and bar colours:
 
@@ -141,6 +142,37 @@ values inside a column are `NaN`, never `0`.
 On the host side, `ComputeModule.compute` and `ComputeClient.compute` take the columns as an
 object of named arrays (`{ close, buy_volume, … }`), or, for indicators that read only the
 classic six, as one array holding them back to back.
+
+### Incremental compute
+
+When a new bar arrives, or the last one changes, a host only needs the newest values. Pass
+`from` (`ComputeModule.compute(…, { from })`, or `from` on a `ComputeJob`) to get the values of
+bars `from`.. only. An indicator that declares a `window` is then computed over just the bars
+those values depend on; one without a window (anything that carries state from the first bar,
+such as EMA, RSI or a cumulative sum) is computed in full and cut, so the answer is always the
+same as a full compute. To send less data to the worker as well, ask `tailStart(indicator,
+params, from, meta)` for the first bar needed, pass `columns[start..]` and `from - start`.
+
+Declare a window only when it holds for every parameter value: overstating it is safe,
+understating it gives wrong values. A test in `test/sandbox.test.ts` checks every windowed
+indicator of the built-in and example modules against a full compute.
+
+### Limits
+
+Modules are untrusted, so the host caps them (`DEFAULT_LIMITS`, changeable per client with
+`limits`):
+
+| Limit | Default | When exceeded |
+|---|---|---|
+| Module size | 2 MB | Not loaded |
+| Memory | 256 MB | Written into the module as its memory maximum before it is compiled: an allocation past it fails inside the module, and the call reports `out of memory` or `module crashed (hit the … memory limit)` |
+| Bars per call | 200 000 (`MAX_BARS`) | The call is refused |
+| `meta` size | 1 MB | Not loaded |
+| Time per call | 10 s (`timeoutMs`) | The worker is stopped and restarted with the same modules |
+
+A module that traps (a Rust panic, an out-of-memory abort) fails that call only; the next call
+runs on a fresh instance of it. A compiled `WebAssembly.Module` given to `ComputeModule.load` is
+trusted and not limited.
 
 ### How studies refer to indicators
 

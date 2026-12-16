@@ -74,6 +74,15 @@ export type OutputMeta = {
 /** Shaded area between two outputs; `twoTone` paints it in `to`'s colour where `to` is above `from`. */
 export type FillMeta = { from: string; to: string; color: string; opacity: number; twoTone?: boolean };
 export type LevelMeta = { value: number; label?: string };
+/**
+ * How far back each value looks: `bars` plus the sum of the int parameters named in `params`.
+ * Declaring a window promises that value i depends only on input bars i - window + 1 ..= i, so a
+ * host may recompute the newest values from a short tail of the data instead of the whole history
+ * (see `tailStart`). Leave it out for indicators that carry state from the first bar (EMA, RSI,
+ * cumulative sums): they are always computed in full. Overstating the window is safe; understating
+ * it gives wrong values.
+ */
+export type WindowMeta = { bars: number; params?: string[] };
 export type IndicatorMeta = {
   id: string;
   /** Input columns, in the order the module receives them (see {@link STANDARD_INPUTS}). */
@@ -89,6 +98,8 @@ export type IndicatorMeta = {
   levels?: LevelMeta[];
   /** Fixed value range for a pane (e.g. 0–100 oscillators). */
   range?: { min: number; max: number };
+  /** ABI 2: bars each value depends on, for incremental computing (see {@link WindowMeta}). */
+  window?: WindowMeta;
 };
 export type ModuleMeta = {
   abi: 1 | 2;
@@ -98,7 +109,17 @@ export type ModuleMeta = {
   indicators: IndicatorMeta[];
 };
 
-const LIMITS = { indicators: 256, params: 32, outputs: 16, inputs: 16, text: 120, offset: 1000, marker: 12, colors: 8 };
+const LIMITS = {
+  indicators: 256,
+  params: 32,
+  outputs: 16,
+  inputs: 16,
+  text: 120,
+  offset: 1000,
+  marker: 12,
+  colors: 8,
+  window: 100_000,
+};
 const STYLES: readonly OutputStyle[] = ['line', 'histogram', 'dots', 'markers', 'barColor'];
 /** Input names: lower-case identifiers. */
 const INPUT = /^[a-z][a-z0-9_]{0,31}$/;
@@ -170,6 +191,39 @@ export function outputShift(output: OutputMeta, params: Readonly<Record<string, 
   if (!o) return 0;
   const value = o.param === undefined ? 0 : Number(params[o.param]);
   return o.bars + (o.scale ?? 1) * (Number.isFinite(value) ? Math.round(value) : 0);
+}
+
+function windowMeta(v: unknown, params: ParamMeta[], abi: 1 | 2, where: string): WindowMeta {
+  if (abi === 1) return fail(`${where}: window needs ABI 2`);
+  if (!isObject(v)) return fail(`${where}: expected an object`);
+  const bars = num(v.bars ?? 0, `${where}.bars`);
+  if (!Number.isInteger(bars) || bars < 0) fail(`${where}.bars: expected a whole number of bars, 0 or more`);
+  const names = list(v.params ?? [], 4, `${where}.params`).map((n, i) => key(n, `${where}.params[${i}]`));
+  if (new Set(names).size !== names.length) fail(`${where}.params: duplicate parameters`);
+  let least = bars;
+  let most = bars;
+  for (const name of names) {
+    const p = params.find((q) => q.key === name);
+    if (p?.kind !== 'int' || p.min < 0) return fail(`${where}.params: ${name} is not an int parameter of 0 or more`);
+    least += p.min;
+    most += p.max;
+  }
+  if (least < 1) fail(`${where}: a window covers at least one bar`);
+  if (most > LIMITS.window) fail(`${where}: window above ${LIMITS.window} bars`);
+  return names.length ? { bars, params: names } : { bars };
+}
+
+/** Bars each value of `indicator` depends on for the given (resolved) parameters; null without a window. */
+export function windowBars(indicator: IndicatorMeta, params: Readonly<Record<string, number | string>>): number | null {
+  const w = indicator.window;
+  if (!w) return null;
+  let bars = w.bars;
+  for (const name of w.params ?? []) {
+    const value = Number(params[name]);
+    const p = indicator.params.find((q) => q.key === name);
+    bars += Number.isFinite(value) ? Math.round(value) : p?.kind === 'int' ? p.default : 0;
+  }
+  return Math.max(1, bars);
 }
 
 function inputs(v: unknown, abi: 1 | 2, where: string): string[] {
@@ -275,6 +329,7 @@ function indicator(v: unknown, sources: string[], abi: 1 | 2, where: string): In
     ...(fills ? { fills } : {}),
     ...(levels ? { levels } : {}),
     ...(range ? { range } : {}),
+    ...(v.window !== undefined ? { window: windowMeta(v.window, params, abi, `${where}.window`) } : {}),
   };
 }
 

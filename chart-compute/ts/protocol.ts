@@ -1,13 +1,22 @@
 import type { ModuleMeta } from './abi';
-import { ComputeModule, type InputColumns } from './module';
+import { ComputeModule, type ComputeLimits, type InputColumns } from './module';
 import type { ParamValues } from './params';
 
-/** One indicator to evaluate: `scriptId` is `<moduleId>:<indicatorId>`, e.g. `builtin:rsi`. */
-export type ComputeJob = { key: string; scriptId: string; params?: ParamValues };
+/**
+ * One indicator to evaluate: `scriptId` is `<moduleId>:<indicatorId>`, e.g. `builtin:rsi`.
+ * With `from`, only the values of bars `from`.. are computed and returned (see `ComputeModule.compute`).
+ */
+export type ComputeJob = { key: string; scriptId: string; params?: ParamValues; from?: number };
 export type JobResult = { key: string; outputs: Float64Array[] } | { key: string; error: string };
 
 export type WorkerRequest =
-  | { type: 'load'; id: number; moduleId: string; source: { url: string } | { bytes: ArrayBuffer } }
+  | {
+      type: 'load';
+      id: number;
+      moduleId: string;
+      source: { url: string } | { bytes: ArrayBuffer };
+      limits?: Partial<ComputeLimits>;
+    }
   | { type: 'compute'; id: number; columns: InputColumns; len: number; jobs: ComputeJob[] };
 export type WorkerResponse =
   | { id: number; ok: true; meta: ModuleMeta }
@@ -33,7 +42,7 @@ export function createHandler(
     try {
       if (request.type === 'load') {
         const bytes = 'bytes' in request.source ? request.source.bytes : await fetchBytes(request.source.url);
-        const module = await ComputeModule.load(bytes);
+        const module = await ComputeModule.load(bytes, request.limits);
         modules.set(request.moduleId, module);
         return { response: { id: request.id, ok: true, meta: module.meta }, transfer: [] };
       }
@@ -43,7 +52,9 @@ export function createHandler(
         const module = ref && modules.get(ref.moduleId);
         if (!ref || !module) return { key: job.key, error: `module for ${job.scriptId} is not loaded` };
         try {
-          const outputs = module.compute(ref.indicatorId, job.params, request.columns, request.len);
+          const outputs = module.compute(ref.indicatorId, job.params, request.columns, request.len, {
+            from: job.from,
+          });
           for (const output of outputs) transfer.push(output.buffer);
           return { key: job.key, outputs };
         } catch (error) {

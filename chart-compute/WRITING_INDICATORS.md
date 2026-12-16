@@ -16,6 +16,9 @@ built with it.
 - **Validated.** The host checks `meta` strictly and checks every output's length; a module
   that fails is not loaded, an indicator that fails is not drawn. Calls that run too long are
   stopped (10 s by default) and the worker restarted.
+- **Small.** A module may be 2 MB at most and its memory may grow to 256 MB (the host's
+  defaults). Past that, allocations fail; a call that panics or runs out fails on its own and
+  the next call gets a fresh instance, so do not rely on state kept between calls.
 
 ## Quick start with the Rust SDK
 
@@ -96,6 +99,25 @@ sides.forEach((k, i) => {
 candles.setBarColors(colors);
 ```
 
+## Windows: recomputing only the newest bars
+
+If each value of an indicator depends only on the last few bars, say so with `window`: the host
+can then recompute just the newest values when a bar changes, from a short tail of the data.
+`window` is `bars` plus the sum of the int parameters it names:
+
+```json
+"window": { "bars": 1, "params": ["length"] }
+```
+
+reads "value i depends on bars i - length .. i". In the example module, `delta` and
+`imbalance-bars` look at one bar (`{ "bars": 1 }`), `oi-price` and `absorption` at `length` + 1
+bars. `cvd` declares none: a running sum depends on every bar before it.
+
+Only declare a window that holds for every parameter value, and leave it out of anything with
+state carried from the first bar (exponential averages, Wilder smoothing, running sums, bar
+counts from the start). Check it the way `test/sandbox.test.ts` does: compute in full, compute
+from a tail, and compare.
+
 ## Running a module in a page
 
 ```ts
@@ -124,6 +146,10 @@ if (missingInputs(cvd, columns).length === 0) {
 
 `ComputeModule` (`ComputeModule.load(bytes)`) runs the same module on the calling thread,
 without a worker: in tests, in Node, or on a server.
+
+On a live update, ask only for the newest values: `{ key, scriptId, params, from: len - 1 }`
+returns one value per output. With `tailStart` the page can also send just the bars the
+indicator's window needs (see "Incremental compute" in the README).
 
 ## Other languages
 

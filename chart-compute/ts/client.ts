@@ -1,5 +1,5 @@
 import type { ModuleMeta } from './abi';
-import type { InputColumns } from './module';
+import type { ComputeLimits, InputColumns } from './module';
 import type { ComputeJob, JobResult, WorkerRequest, WorkerResponse } from './protocol';
 
 /** What the client needs of a worker: a `Worker`, or a stand-in (tests, other runtimes). */
@@ -15,6 +15,8 @@ export type ComputeClientOptions = {
   timeoutMs?: number;
   /** Budget for loading a module, which includes starting the worker (slow on a cold, busy machine). */
   loadTimeoutMs?: number;
+  /** Size and memory limits for every module this client loads (default `DEFAULT_LIMITS`). */
+  limits?: Partial<ComputeLimits>;
 };
 
 /**
@@ -43,10 +45,12 @@ export class ComputeClient {
     let meta = this.metas.get(moduleId);
     if (!meta) {
       this.sources.set(moduleId, source);
-      meta = this.send({ type: 'load', id: 0, moduleId, source }, this.loadTimeoutMs).then((r) => {
-        if (!r.ok || !('meta' in r)) throw new Error(r.ok ? 'unexpected response' : r.error);
-        return r.meta;
-      });
+      meta = this.send({ type: 'load', id: 0, moduleId, source, limits: this.options.limits }, this.loadTimeoutMs).then(
+        (r) => {
+          if (!r.ok || !('meta' in r)) throw new Error(r.ok ? 'unexpected response' : r.error);
+          return r.meta;
+        },
+      );
       meta.catch(() => {
         this.metas.delete(moduleId);
         this.sources.delete(moduleId);
@@ -87,7 +91,8 @@ export class ComputeClient {
     this.worker = worker;
     // A fresh worker (first start or after a timeout) gets every known module again.
     for (const [moduleId, source] of this.sources)
-      if (this.metas.has(moduleId)) this.post({ type: 'load', id: this.nextId++, moduleId, source });
+      if (this.metas.has(moduleId))
+        this.post({ type: 'load', id: this.nextId++, moduleId, source, limits: this.options.limits });
     return worker;
   }
 

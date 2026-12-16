@@ -26,6 +26,7 @@ pub const META: &str = r##"{
   "sources": ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"],
   "indicators": [
     { "id": "sma", "name": "Simple Moving Average", "short": "SMA", "category": "trend", "placement": "overlay",
+      "window": { "params": ["length"] },
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "sma", "label": "SMA", "style": "line", "color": "#e3c565" } ] },
@@ -34,10 +35,12 @@ pub const META: &str = r##"{
                   { "key": "length", "label": "Length", "kind": "int", "default": 21, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "ema", "label": "EMA", "style": "line", "color": "#60a5fa" } ] },
     { "id": "wma", "name": "Weighted Moving Average", "short": "WMA", "category": "trend", "placement": "overlay",
+      "window": { "params": ["length"] },
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "wma", "label": "WMA", "style": "line", "color": "#a78bfa" } ] },
     { "id": "bb", "name": "Bollinger Bands", "short": "BB", "category": "volatility", "placement": "overlay",
+      "window": { "params": ["length"] },
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 },
                   { "key": "mult", "label": "StdDev", "kind": "float", "default": 2, "min": 0.1, "max": 10, "step": 0.1 } ],
@@ -55,6 +58,7 @@ pub const META: &str = r##"{
                    { "key": "lower", "label": "Lower", "style": "line", "color": "#a78bfa" } ],
       "fills": [ { "from": "upper", "to": "lower", "color": "#a78bfa", "opacity": 0.06 } ] },
     { "id": "dc", "name": "Donchian Channels", "short": "DC", "category": "volatility", "placement": "overlay",
+      "window": { "params": ["length"] },
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "upper", "label": "Upper", "style": "line", "color": "#34d399" },
                    { "key": "basis", "label": "Basis", "style": "line", "color": "#fb923c" },
@@ -75,6 +79,7 @@ pub const META: &str = r##"{
                    { "key": "macd", "label": "MACD", "style": "line", "color": "#60a5fa" },
                    { "key": "signal", "label": "Signal", "style": "line", "color": "#fb923c" } ] },
     { "id": "stoch", "name": "Stochastic", "short": "Stoch", "category": "momentum", "placement": "pane",
+      "window": { "params": ["kLength", "kSmoothing", "dSmoothing"] },
       "range": { "min": 0, "max": 100 }, "levels": [ { "value": 80 }, { "value": 20 } ],
       "params": [ { "key": "kLength", "label": "%K length", "kind": "int", "default": 14, "min": 1, "max": 1000 },
                   { "key": "kSmoothing", "label": "%K smoothing", "kind": "int", "default": 1, "min": 1, "max": 100 },
@@ -94,11 +99,13 @@ pub const META: &str = r##"{
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 14, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "atr", "label": "ATR", "style": "line", "color": "#f472b6" } ] },
     { "id": "cci", "name": "Commodity Channel Index", "short": "CCI", "category": "momentum", "placement": "pane",
+      "window": { "params": ["length"] },
       "levels": [ { "value": 100 }, { "value": 0 }, { "value": -100 } ],
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "hlc3" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "cci", "label": "CCI", "style": "line", "color": "#22d3ee" } ] },
     { "id": "mfi", "name": "Money Flow Index", "short": "MFI", "category": "volume", "placement": "pane",
+      "window": { "bars": 1, "params": ["length"] },
       "range": { "min": 0, "max": 100 }, "levels": [ { "value": 80 }, { "value": 20 } ],
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 14, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "mfi", "label": "MFI", "style": "line", "color": "#34d399" } ] },
@@ -106,6 +113,7 @@ pub const META: &str = r##"{
       "params": [],
       "outputs": [ { "key": "obv", "label": "OBV", "style": "line", "color": "#60a5fa" } ] },
     { "id": "willr", "name": "Williams %R", "short": "%R", "category": "momentum", "placement": "pane",
+      "window": { "params": ["length"] },
       "range": { "min": -100, "max": 0 }, "levels": [ { "value": -20 }, { "value": -80 } ],
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 14, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "r", "label": "%R", "style": "line", "color": "#a78bfa" } ] },
@@ -121,6 +129,7 @@ pub const META: &str = r##"{
                   { "key": "length", "label": "Length", "kind": "int", "default": 9, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "hma", "label": "HMA", "style": "line", "color": "#22d3ee" } ] },
     { "id": "vwma", "name": "Volume Weighted Moving Average", "short": "VWMA", "category": "trend", "placement": "overlay",
+      "window": { "params": ["length"] },
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "vwma", "label": "VWMA", "style": "line", "color": "#fb923c" } ] },
@@ -130,41 +139,49 @@ pub const META: &str = r##"{
       "outputs": [ { "key": "up", "label": "Up", "style": "line", "color": "#3fb68b" },
                    { "key": "down", "label": "Down", "style": "line", "color": "#e5534b" } ] },
     { "id": "aroon", "name": "Aroon", "short": "Aroon", "category": "trend", "placement": "pane",
+      "window": { "bars": 1, "params": ["length"] },
       "range": { "min": 0, "max": 100 },
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 14, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "up", "label": "Up", "style": "line", "color": "#fb923c" },
                    { "key": "down", "label": "Down", "style": "line", "color": "#60a5fa" } ] },
     { "id": "roc", "name": "Rate of Change", "short": "ROC", "category": "momentum", "placement": "pane",
+      "window": { "bars": 1, "params": ["length"] },
       "levels": [ { "value": 0 } ],
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 9, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "roc", "label": "ROC", "style": "line", "color": "#60a5fa" } ] },
     { "id": "mom", "name": "Momentum", "short": "MOM", "category": "momentum", "placement": "pane",
+      "window": { "bars": 1, "params": ["length"] },
       "levels": [ { "value": 0 } ],
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 10, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "mom", "label": "MOM", "style": "line", "color": "#a78bfa" } ] },
     { "id": "ao", "name": "Awesome Oscillator", "short": "AO", "category": "momentum", "placement": "pane",
+      "window": { "params": ["fast", "slow"] },
       "levels": [ { "value": 0 } ],
       "params": [ { "key": "fast", "label": "Fast length", "kind": "int", "default": 5, "min": 1, "max": 1000 },
                   { "key": "slow", "label": "Slow length", "kind": "int", "default": 34, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "rising", "label": "Rising", "style": "histogram", "color": "#3fb68b" },
                    { "key": "falling", "label": "Falling", "style": "histogram", "color": "#e5534b" } ] },
     { "id": "bbpct", "name": "Bollinger Bands %B", "short": "%B", "category": "volatility", "placement": "pane",
+      "window": { "params": ["length"] },
       "levels": [ { "value": 1 }, { "value": 0.5 }, { "value": 0 } ],
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 },
                   { "key": "mult", "label": "StdDev", "kind": "float", "default": 2, "min": 0.1, "max": 10, "step": 0.1 } ],
       "outputs": [ { "key": "pct", "label": "%B", "style": "line", "color": "#22d3ee" } ] },
     { "id": "bbw", "name": "Bollinger BandWidth", "short": "BBW", "category": "volatility", "placement": "pane",
+      "window": { "params": ["length"] },
       "params": [ { "key": "source", "label": "Source", "kind": "source", "default": "close" },
                   { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 },
                   { "key": "mult", "label": "StdDev", "kind": "float", "default": 2, "min": 0.1, "max": 10, "step": 0.1 } ],
       "outputs": [ { "key": "bbw", "label": "BBW", "style": "line", "color": "#60a5fa" } ] },
     { "id": "hv", "name": "Historical Volatility", "short": "HV", "category": "volatility", "placement": "pane",
+      "window": { "bars": 1, "params": ["length"] },
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 10, "min": 2, "max": 1000 } ],
       "outputs": [ { "key": "hv", "label": "HV", "style": "line", "color": "#f472b6" } ] },
     { "id": "cmf", "name": "Chaikin Money Flow", "short": "CMF", "category": "volume", "placement": "pane",
+      "window": { "params": ["length"] },
       "levels": [ { "value": 0 } ],
       "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 20, "min": 1, "max": 1000 } ],
       "outputs": [ { "key": "cmf", "label": "CMF", "style": "line", "color": "#34d399" } ] },
@@ -557,12 +574,13 @@ mod tests {
                 .split("\"style\"")
                 .count()
                 - 1;
+            // The parameter list is the last "params" before the outputs (a window names some too).
             let defaults: Vec<f64> = chunk
-                .split("\"params\"")
-                .nth(1)
-                .unwrap()
                 .split("\"outputs\"")
                 .next()
+                .unwrap()
+                .split("\"params\"")
+                .last()
                 .unwrap()
                 .split("\"default\": ")
                 .skip(1)
