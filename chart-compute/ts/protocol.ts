@@ -1,5 +1,5 @@
 import type { ModuleMeta } from './abi';
-import { ComputeModule } from './module';
+import { ComputeModule, type InputColumns } from './module';
 import type { ParamValues } from './params';
 
 /** One indicator to evaluate: `scriptId` is `<moduleId>:<indicatorId>`, e.g. `builtin:rsi`. */
@@ -8,7 +8,7 @@ export type JobResult = { key: string; outputs: Float64Array[] } | { key: string
 
 export type WorkerRequest =
   | { type: 'load'; id: number; moduleId: string; source: { url: string } | { bytes: ArrayBuffer } }
-  | { type: 'compute'; id: number; columns: Float64Array; len: number; jobs: ComputeJob[] };
+  | { type: 'compute'; id: number; columns: InputColumns; len: number; jobs: ComputeJob[] };
 export type WorkerResponse =
   | { id: number; ok: true; meta: ModuleMeta }
   | { id: number; ok: true; results: JobResult[] }

@@ -6,7 +6,7 @@
 
 use crate::ta::{self, Series};
 
-/// Input columns, in ABI order. Every module receives all of them.
+/// The classic input columns, in ABI order: every built-in indicator reads these six.
 pub struct Columns<'a> {
     pub time: &'a [f64],
     pub open: &'a [f64],
@@ -16,11 +16,11 @@ pub struct Columns<'a> {
     pub volume: &'a [f64],
 }
 
-/// Module description, ABI v1. Parameter values reach `compute` as an f64
+/// Module description, ABI v2 (no indicator here declares `inputs`, so each gets the classic six). Parameter values reach `compute` as an f64
 /// array in the order listed; a `source` parameter is its index in
 /// `ta::SOURCES`. Outputs are written in the order listed; NaN = no value.
 pub const META: &str = r##"{
-  "abi": 1,
+  "abi": 2,
   "module": "builtin",
   "version": "0.1.0",
   "sources": ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"],

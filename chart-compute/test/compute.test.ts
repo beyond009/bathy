@@ -5,6 +5,7 @@ import {
   ComputeModule,
   createHandler,
   encodeParams,
+  missingInputs,
   outputShift,
   paramSummary,
   parseMeta,
@@ -88,6 +89,29 @@ describe('built-in module', () => {
     expect(hist![49]).toBeCloseTo(line![49]! - signal![49]!, 12);
   });
 
+  it('takes named columns, and says which are missing', async () => {
+    const module = await ComputeModule.load(wasm());
+    const close = Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i / 3) * 5);
+    const classic = columns(close);
+    const len = close.length;
+    const named = Object.fromEntries(
+      ['time', 'open', 'high', 'low', 'close', 'volume'].map((name, k) => [
+        name,
+        classic.slice(k * len, (k + 1) * len),
+      ]),
+    );
+    expect(module.compute('rsi', undefined, named, len)).toEqual(module.compute('rsi', undefined, classic, len));
+    const sma = module.indicator('sma')!;
+    expect(missingInputs(sma, named)).toEqual([]);
+    const noVolume = { ...named };
+    delete noVolume.volume;
+    expect(missingInputs(sma, noVolume)).toEqual(['volume']);
+    expect(() => module.compute('sma', undefined, noVolume, len)).toThrow(/input volume not provided/);
+    expect(() => module.compute('sma', undefined, { ...named, close: [1, 2] }, len)).toThrow(
+      /input close: expected 40/,
+    );
+  });
+
   it('rejects unknown indicators and wrong input sizes', async () => {
     const module = await ComputeModule.load(wasm());
     expect(() => module.compute('nope', undefined, columns([1]), 1)).toThrow(/unknown indicator/);
@@ -127,9 +151,21 @@ describe('meta validation', () => {
     const meta = parseMeta(JSON.stringify(valid));
     expect(meta.indicators[0]!.outputs[0]!.color).toBe('#aabbcc');
     expect(meta.indicators[0]!.fills![0]!.opacity).toBe(1);
+    expect(meta.indicators[0]!.inputs).toEqual(['time', 'open', 'high', 'low', 'close', 'volume']);
+  });
+  it('reads named inputs in ABI 2', () => {
+    const v2 = (inputs: unknown) =>
+      JSON.stringify({ ...valid, abi: 2, indicators: [{ ...valid.indicators[0], inputs }] });
+    expect(parseMeta(v2(['close', 'buy_volume'])).indicators[0]!.inputs).toEqual(['close', 'buy_volume']);
+    expect(parseMeta(JSON.stringify({ ...valid, abi: 2 })).indicators[0]!.inputs).toHaveLength(6);
+    expect(() => parseMeta(v2([]))).toThrow(/at least one input/);
+    expect(() => parseMeta(v2(['close', 'close']))).toThrow(/duplicate inputs/);
+    expect(() => parseMeta(v2(['Close']))).toThrow(/invalid input name/);
+    expect(() => parseMeta(v2(Array.from({ length: 17 }, (_, i) => `c${i}`)))).toThrow(/at most 16/);
   });
   it.each([
-    ['wrong abi', { ...valid, abi: 2 }, /abi/],
+    ['wrong abi', { ...valid, abi: 3 }, /abi/],
+    ['inputs in ABI 1', { ...valid, indicators: [{ ...valid.indicators[0], inputs: ['close'] }] }, /inputs need ABI 2/],
     [
       'bad colour',
       {

@@ -1,20 +1,24 @@
 //! chart-compute: indicator computation for the Bathy chart engine.
 //!
-//! # ABI v1 (the contract community indicator modules implement too)
+//! # ABI v2 (the contract third-party indicator modules implement too)
 //!
 //! A module is a WebAssembly instance exporting `memory` and:
 //!
 //! | export | signature | meaning |
 //! |---|---|---|
-//! | `cc_abi_version` | `() -> u32` | `1` |
+//! | `cc_abi_version` | `() -> u32` | `2` (`1` for modules without named inputs) |
 //! | `cc_alloc` | `(bytes: usize) -> *mut u8` | 8-byte aligned buffer owned by the caller |
 //! | `cc_free` | `(ptr: *mut u8, bytes: usize)` | release a `cc_alloc` buffer |
 //! | `cc_meta_ptr` / `cc_meta_len` | `() -> *const u8` / `() -> usize` | UTF-8 JSON describing the module |
 //! | `cc_compute` | see [`cc_compute`] | run one indicator over columnar input |
 //!
-//! Input is six f64 columns of equal length, concatenated in this order:
-//! time (µs), open, high, low, close, volume. Output is `n_outputs` columns of
-//! the same length in `meta` order; NaN means "no value at this bar".
+//! Input is one f64 column per entry of the indicator's `inputs` in `meta`, each
+//! `len` long, concatenated in that order. Without `inputs` (and always in ABI 1)
+//! the columns are the classic six: time (µs), open, high, low, close, volume.
+//! Names such as `buy_volume` or `open_interest` are conventions the host
+//! documents (bathy-compute's `STANDARD_INPUTS`); the host runs an indicator only
+//! when it has every column it asks for. Output is `n_outputs` columns of the
+//! same length in `meta` order; NaN means "no value at this bar".
 //! Modules are pure: no imports, no state between calls.
 
 pub mod catalog;
@@ -22,7 +26,8 @@ pub mod ta;
 
 use std::alloc::{Layout, alloc, dealloc};
 
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
+/// Columns the built-in indicators read: the classic six (they declare no `inputs`).
 pub const INPUT_COLUMNS: usize = 6;
 
 /// Status codes returned by `cc_compute` (≥ 0 is the number of outputs written).

@@ -1,4 +1,5 @@
 import type { ModuleMeta } from './abi';
+import type { InputColumns } from './module';
 import type { ComputeJob, JobResult, WorkerRequest, WorkerResponse } from './protocol';
 
 /** What the client needs of a worker: a `Worker`, or a stand-in (tests, other runtimes). */
@@ -55,8 +56,8 @@ export class ComputeClient {
     return meta;
   }
 
-  /** Evaluate jobs over the given columns (six back to back: time, open, high, low, close, volume). */
-  async compute(columns: Float64Array, len: number, jobs: ComputeJob[]): Promise<JobResult[]> {
+  /** Evaluate jobs over the given columns (see {@link InputColumns}); each job reads the inputs it declares. */
+  async compute(columns: InputColumns, len: number, jobs: ComputeJob[]): Promise<JobResult[]> {
     if (!jobs.length) return [];
     const response = await this.send({ type: 'compute', id: 0, columns, len, jobs }, this.timeoutMs);
     if (!response.ok || !('results' in response)) throw new Error(response.ok ? 'unexpected response' : response.error);

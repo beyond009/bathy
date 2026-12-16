@@ -9,7 +9,7 @@ export * from './abi';
 export * from './params';
 export * from './protocol';
 export { ComputeClient, type ComputeClientOptions, type ModuleSource, type WorkerLike } from './client';
-export { ComputeError, ComputeModule, MAX_BARS } from './module';
+export { ComputeError, ComputeModule, MAX_BARS, missingInputs, type InputColumns } from './module';
 
 export { BUILTIN_META, BUILTIN_MODULE, knownIndicator } from './builtin';
 export { builtinModuleUrl, createComputeWorker } from './runtime';

@@ -47,14 +47,14 @@ computed in the worker.
 
 The frontend Docker image builds the WASM in a Rust stage; nothing generated is committed.
 
-## ABI v1 — writing an indicator module
+## ABI v2 — writing an indicator module
 
 A module is a WebAssembly binary with **no imports** (no network, DOM or host
 calls) that exports `memory` and:
 
 | Export | Signature | Meaning |
 |---|---|---|
-| `cc_abi_version` | `() -> u32` | `1` |
+| `cc_abi_version` | `() -> u32` | `2` (modules built for ABI 1 still load) |
 | `cc_alloc` | `(bytes: usize) -> *mut u8` | 8-byte aligned buffer for the host |
 | `cc_free` | `(ptr, bytes)` | Release a `cc_alloc` buffer |
 | `cc_meta_ptr`, `cc_meta_len` | `() -> *const u8`, `() -> usize` | UTF-8 JSON describing the module |
@@ -64,8 +64,9 @@ calls) that exports `memory` and:
 cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i32
 ```
 
-- `input`: six `f64` columns of `len` values, back to back —
-  time (µs since epoch), open, high, low, close, volume.
+- `input`: one `f64` column of `len` values per entry of the indicator's `inputs`, back to
+  back in that order. Without `inputs` the columns are the classic six: time (µs since epoch),
+  open, high, low, close, volume.
 - `params`: `n_params` `f64` values in `meta` order; a `source` parameter is its
   index in `meta.sources`. Values arrive clamped to the declared range.
 - `output`: write `n_outputs` columns of `len` values in `meta` order. `NaN` means
@@ -77,10 +78,11 @@ cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i
 
 ```json
 {
-  "abi": 1, "module": "community", "version": "1.0.0",
+  "abi": 2, "module": "community", "version": "1.0.0",
   "sources": ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"],
   "indicators": [{
     "id": "my-rsi", "name": "My RSI", "short": "mRSI", "category": "momentum",
+    "inputs": ["time", "open", "high", "low", "close", "volume"],
     "placement": "pane",
     "params": [ { "key": "length", "label": "Length", "kind": "int", "default": 14, "min": 1, "max": 500 },
                 { "key": "source", "label": "Source", "kind": "source", "default": "close" } ],
@@ -93,6 +95,7 @@ cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i
 
 | Field | Notes |
 |---|---|
+| `inputs` | Columns the indicator reads, in the order it receives them (default: the classic six). At most 16; lower-case names |
 | `placement` | `overlay` (on the candles' price scale) or `pane` (own pane) |
 | `params[].kind` | `int` / `float` (with `min`, `max`, `default`, optional `step`) or `source` |
 | `outputs[].style` | `line`, `histogram` (`negativeColor` colours negative bars) or `dots` (one dot per bar, e.g. Parabolic SAR; dots do not stretch a pane's scale) |
@@ -104,6 +107,28 @@ cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i
 Ids are lowercase (`[a-z0-9_.-]`), keys are identifiers, colours are `#rrggbb`.
 `ts/abi.ts` (`parseMeta`) is the authoritative validator; a module that fails it is
 not loaded.
+
+### Input columns
+
+An indicator asks for columns by name and gets exactly those. These names are conventional
+(`STANDARD_INPUTS` in `ts/abi.ts`); a host documents which it offers and may offer others. An
+indicator that asks for a column the host lacks is not run (`missingInputs` tells which). Missing
+values inside a column are `NaN`, never `0`.
+
+| Name | Meaning |
+|---|---|
+| `time` | Bar open time, µs since the Unix epoch |
+| `open`, `high`, `low`, `close` | Prices |
+| `volume`, `quote_volume` | Traded volume (base units), traded value (quote units) |
+| `trades` | Number of trades |
+| `buy_volume`, `sell_volume` | Volume of trades initiated by buyers / sellers (takers), base units |
+| `open_interest` | Open interest at the bar close, base units |
+| `funding_rate` | Funding rate in force at the bar close (0.0001 = 0.01 %) |
+| `liquidations_long`, `liquidations_short` | Value of long / short positions liquidated during the bar, quote units |
+
+On the host side, `ComputeModule.compute` and `ComputeClient.compute` take the columns as an
+object of named arrays (`{ close, buy_volume, … }`), or, for indicators that read only the
+classic six, as one array holding them back to back.
 
 ### How studies refer to indicators
 

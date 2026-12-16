@@ -1,13 +1,39 @@
 /**
- * chart-compute ABI v1: the module description (`meta`) and its validation.
+ * chart-compute ABI: the module description (`meta`) and its validation.
  *
- * Built-in indicators and future community modules share this contract, so the
+ * Built-in indicators and third-party modules share this contract, so the
  * validation is strict: a module is untrusted input until it passes `parseMeta`.
+ *
+ * v2 adds named inputs: each indicator lists the columns it reads (`inputs`) and
+ * receives exactly those, in that order. v1 modules still load; their indicators
+ * read the six classic columns.
  */
 
-export const ABI_VERSION = 1;
-/** Input columns every module receives, in order. */
+export const ABI_VERSION = 2;
+/** ABI versions this host loads. */
+export const SUPPORTED_ABI_VERSIONS: readonly number[] = [1, 2];
+/** The classic columns: what a v1 indicator, or a v2 one without `inputs`, receives, in this order. */
 export const INPUT_COLUMNS = ['time', 'open', 'high', 'low', 'close', 'volume'] as const;
+/**
+ * Conventional input names, so modules work across hosts. A host offers whichever it has, and
+ * may offer others; an indicator asking for a column the host lacks is not run.
+ */
+export const STANDARD_INPUTS: Readonly<Record<string, string>> = {
+  time: 'Bar open time, µs since the Unix epoch',
+  open: 'Open price',
+  high: 'High price',
+  low: 'Low price',
+  close: 'Close price',
+  volume: 'Traded volume, base units',
+  quote_volume: 'Traded value, quote units',
+  trades: 'Number of trades',
+  buy_volume: 'Volume of trades initiated by buyers (taker buys), base units',
+  sell_volume: 'Volume of trades initiated by sellers (taker sells), base units',
+  open_interest: 'Open interest at the bar close, base units',
+  funding_rate: 'Funding rate in force at the bar close, as a fraction (0.0001 = 0.01 %)',
+  liquidations_long: 'Value of long positions liquidated during the bar, quote units',
+  liquidations_short: 'Value of short positions liquidated during the bar, quote units',
+};
 export const ERR_UNKNOWN_ID = -1;
 export const ERR_OUTPUT_COUNT = -2;
 export const ERR_ARGUMENT = -3;
@@ -35,6 +61,8 @@ export type FillMeta = { from: string; to: string; color: string; opacity: numbe
 export type LevelMeta = { value: number; label?: string };
 export type IndicatorMeta = {
   id: string;
+  /** Input columns, in the order the module receives them (see {@link STANDARD_INPUTS}). */
+  inputs: string[];
   name: string;
   short: string;
   category: string;
@@ -47,9 +75,17 @@ export type IndicatorMeta = {
   /** Fixed value range for a pane (e.g. 0–100 oscillators). */
   range?: { min: number; max: number };
 };
-export type ModuleMeta = { abi: 1; module: string; version: string; sources: string[]; indicators: IndicatorMeta[] };
+export type ModuleMeta = {
+  abi: 1 | 2;
+  module: string;
+  version: string;
+  sources: string[];
+  indicators: IndicatorMeta[];
+};
 
-const LIMITS = { indicators: 256, params: 32, outputs: 16, text: 120, offset: 1000 };
+const LIMITS = { indicators: 256, params: 32, outputs: 16, inputs: 16, text: 120, offset: 1000 };
+/** Input names: lower-case identifiers. */
+const INPUT = /^[a-z][a-z0-9_]{0,31}$/;
 const ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 /** Parameter and output keys: identifiers (camelCase allowed). */
 const KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
@@ -120,7 +156,18 @@ export function outputShift(output: OutputMeta, params: Readonly<Record<string, 
   return o.bars + (o.scale ?? 1) * (Number.isFinite(value) ? Math.round(value) : 0);
 }
 
-function indicator(v: unknown, sources: string[], where: string): IndicatorMeta {
+function inputs(v: unknown, abi: 1 | 2, where: string): string[] {
+  if (v === undefined) return [...INPUT_COLUMNS];
+  if (abi === 1) return fail(`${where}: inputs need ABI 2`);
+  const names = list(v, LIMITS.inputs, where).map((n, i) =>
+    typeof n === 'string' && INPUT.test(n) ? n : fail(`${where}[${i}]: invalid input name`),
+  );
+  if (!names.length) fail(`${where}: at least one input`);
+  if (new Set(names).size !== names.length) fail(`${where}: duplicate inputs`);
+  return names;
+}
+
+function indicator(v: unknown, sources: string[], abi: 1 | 2, where: string): IndicatorMeta {
   if (!isObject(v)) return fail(`${where}: expected an object`);
   const params = list(v.params ?? [], LIMITS.params, `${where}.params`).map((p, i) =>
     param(p, sources, `${where}.params[${i}]`),
@@ -184,6 +231,7 @@ function indicator(v: unknown, sources: string[], where: string): IndicatorMeta 
   if (v.placement !== 'overlay' && v.placement !== 'pane') fail(`${where}.placement: expected overlay or pane`);
   return {
     id: id(v.id, `${where}.id`),
+    inputs: inputs(v.inputs, abi, `${where}.inputs`),
     name: text(v.name, `${where}.name`),
     short: text(v.short, `${where}.short`),
     category: id(v.category, `${where}.category`),
@@ -205,14 +253,15 @@ export function parseMeta(json: string): ModuleMeta {
     throw new MetaError('meta: invalid JSON');
   }
   if (!isObject(raw)) return fail('meta: expected an object');
-  if (raw.abi !== ABI_VERSION) fail(`meta.abi: expected ${ABI_VERSION}`);
+  if (raw.abi !== 1 && raw.abi !== 2) fail(`meta.abi: expected one of ${SUPPORTED_ABI_VERSIONS.join(', ')}`);
+  const abi = raw.abi as 1 | 2;
   const sources = list(raw.sources ?? [], 16, 'meta.sources').map((s, i) => id(s, `meta.sources[${i}]`));
   const indicators = list(raw.indicators, LIMITS.indicators, 'meta.indicators').map((v, i) =>
-    indicator(v, sources, `meta.indicators[${i}]`),
+    indicator(v, sources, abi, `meta.indicators[${i}]`),
   );
   if (new Set(indicators.map((i) => i.id)).size !== indicators.length) fail('meta.indicators: duplicate ids');
   return {
-    abi: 1,
+    abi,
     module: id(raw.module, 'meta.module'),
     version: text(raw.version, 'meta.version'),
     sources,

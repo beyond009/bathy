@@ -10,6 +10,12 @@ Engine (`chart-engine`):
   symbol and interval.
 - A fully transparent theme `grid` colour (`'transparent'` is now understood) turns the grid off.
 
+Compute (`chart-compute`):
+- ABI 2: named inputs. An indicator lists the columns it reads in `meta` (`inputs`, e.g.
+  `["close", "buy_volume", "open_interest"]`) and receives exactly those; `STANDARD_INPUTS` names
+  the conventional columns. Hosts pass columns as an object of named arrays; the six-columns-in-one-
+  array form still works. ABI 1 modules load unchanged. `missingInputs()` says what a host lacks.
+
 ## 0.1.0 (2026-12-15)
 
 First release, published on npm as `bathy-chart` and `bathy-compute`.
