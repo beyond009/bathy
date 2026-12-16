@@ -150,8 +150,8 @@ When a new bar arrives, or the last one changes, a host only needs the newest va
 `from` (`ComputeModule.compute(…, { from })`, or `from` on a `ComputeJob`) to get the values of
 bars `from`.. only. An indicator that declares a `window` is then computed over just the bars
 those values depend on; one without a window (anything that carries state from the first bar,
-such as EMA, RSI or a cumulative sum) is computed in full and cut, so the answer is always the
-same as a full compute. To send less data to the worker as well, ask `tailStart(indicator,
+such as EMA, RSI or a cumulative sum) is computed in full and cut, so the answer is the same as a
+full compute (up to floating-point rounding, where an indicator keeps a running sum). To send less data to the worker as well, ask `tailStart(indicator,
 params, from, meta)` for the first bar needed, pass `columns[start..]` and `from - start`.
 
 Declare a window only when it holds for every parameter value: overstating it is safe,
