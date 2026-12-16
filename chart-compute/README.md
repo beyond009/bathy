@@ -138,10 +138,16 @@ untouched in saved settings, so a study survives until its module is available.
 Settings panels, legends and chart layers are generated from `meta`; adding an
 indicator needs no UI code.
 
+### Writing one
+
+[WRITING_INDICATORS.md](WRITING_INDICATORS.md) walks through a module built with the Rust SDK
+(`sdk/rust`, crate `bathy-indicator`); `examples/orderflow` is a complete one: volume delta,
+cumulative delta and open interest against price, reading order-flow columns.
+
 ### Not yet
 
-Publishing, versioning and review of community modules (and a script language that
-compiles to this ABI) are planned in `docs/CHART_ENGINE_PLAN.md` (M5).
+Publishing, versioning and review of modules are left to the host application; a script
+language that compiles to this ABI is not planned yet.
 
 ## License
 

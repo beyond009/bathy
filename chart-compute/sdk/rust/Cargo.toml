@@ -1,0 +1,12 @@
+[package]
+name = "bathy-indicator"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Write indicator modules for Bathy (bathy-compute ABI 2) in Rust: the WebAssembly exports, done for you."
+license = "MIT"
+repository = "https://github.com/beyond009/bathy"
+publish = false
+
+# Its own workspace root: built and tested on its own.
+[workspace]

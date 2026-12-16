@@ -15,6 +15,10 @@ Compute (`chart-compute`):
   `["close", "buy_volume", "open_interest"]`) and receives exactly those; `STANDARD_INPUTS` names
   the conventional columns. Hosts pass columns as an object of named arrays; the six-columns-in-one-
   array form still works. ABI 1 modules load unchanged. `missingInputs()` says what a host lacks.
+- Rust SDK for indicator modules (`sdk/rust`, crate `bathy-indicator`): list the indicators, call
+  `export_module!`, and the WebAssembly exports are written for you.
+- `examples/orderflow`: a complete module built with it (volume delta, cumulative delta, open
+  interest against price), and `WRITING_INDICATORS.md`, a guide to writing one.
 
 ## 0.1.0 (2026-12-15)
 

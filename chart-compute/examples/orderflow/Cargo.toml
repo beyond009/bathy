@@ -1,0 +1,24 @@
+[package]
+name = "orderflow"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Example indicator module for Bathy: order-flow delta, cumulative delta, open interest against price."
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bathy-indicator = { path = "../../sdk/rust" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Its own workspace root: a module is built on its own, like one written outside this repository.
+[workspace]

@@ -125,6 +125,63 @@ describe('built-in module', () => {
   });
 });
 
+describe('a third-party module (examples/orderflow, built with the Rust SDK)', () => {
+  const example = () => readFileSync(new URL('../dist/examples/orderflow.wasm', import.meta.url));
+  const flow = { buy_volume: [3, 1, Number.NaN, 2], sell_volume: [1, 2, 1, 1] };
+
+  it('loads with ABI 2 and its named inputs', async () => {
+    const module = await ComputeModule.load(example());
+    expect(module.meta.abi).toBe(2);
+    expect(module.indicator('cvd')!.inputs).toEqual(['buy_volume', 'sell_volume']);
+    expect(module.indicator('oi-price')!.inputs).toEqual(['close', 'open_interest']);
+  });
+
+  it('computes from the columns it asks for', async () => {
+    const module = await ComputeModule.load(example());
+    const [delta] = module.compute('delta', undefined, flow, 4);
+    expect(Array.from(delta!.subarray(0, 2))).toEqual([2, -1]);
+    const [cvd] = module.compute('cvd', { reset: 0 }, { ...flow, close: [1, 2, 3, 4] }, 4);
+    expect(Array.from(cvd!)).toEqual([2, 1, Number.NaN, 2]);
+  });
+
+  it('is not run on the classic columns, which lack order flow', async () => {
+    const module = await ComputeModule.load(example());
+    expect(missingInputs(module.indicator('cvd')!, columns([1, 2]))).toEqual(['buy_volume', 'sell_volume']);
+    expect(() => module.compute('cvd', undefined, columns([1, 2]), 2)).toThrow(
+      /input buy_volume, sell_volume not provided/,
+    );
+  });
+
+  it('runs beside the built-in module in the worker', async () => {
+    const handle = createHandler();
+    await handle({ type: 'load', id: 1, moduleId: 'builtin', source: { bytes: bytes() } });
+    await handle({
+      type: 'load',
+      id: 2,
+      moduleId: 'orderflow',
+      source: { bytes: new Uint8Array(example()).slice().buffer },
+    });
+    const close = [10, 11, 12, 13];
+    const named = { ...flow, time: [0, 1, 2, 3], open: close, high: close, low: close, close, volume: [1, 1, 1, 1] };
+    const { response } = await handle({
+      type: 'compute',
+      id: 3,
+      columns: named,
+      len: 4,
+      jobs: [
+        { key: 'a', scriptId: 'builtin:sma', params: { length: 2 } },
+        { key: 'b', scriptId: 'orderflow:delta' },
+        { key: 'c', scriptId: 'orderflow:oi-price' },
+      ],
+    });
+    if (!response.ok || !('results' in response)) throw new Error('compute failed');
+    const [a, b, c] = response.results;
+    expect('outputs' in a! && Array.from(a.outputs[0]!).slice(1)).toEqual([10.5, 11.5, 12.5]);
+    expect('outputs' in b! && b.outputs[0]![0]).toBe(2);
+    expect(c).toEqual({ key: 'c', error: 'oi-price: input open_interest not provided' });
+  });
+});
+
 describe('meta validation', () => {
   const valid = {
     abi: 1,
