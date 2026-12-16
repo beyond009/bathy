@@ -73,6 +73,7 @@ export class CandleLayer extends Layer {
   private down: RGBA;
   private wickUp: RGBA | null;
   private wickDown: RGBA | null;
+  private barColors: Map<number, RGBA> | null = null;
   private gap: number;
   private style: CandleStyle;
   private lineColor: string;
@@ -157,6 +158,18 @@ export class CandleLayer extends Layer {
     }
     this.syncStyle();
     this.range.invalidate(0);
+    this.dropLevels();
+    this.rebuild = true;
+    this.changed();
+  }
+
+  /**
+   * Paint single bars in their own colour (body and wick), keyed by bar open time in µs; for
+   * indicators that colour bars by a condition. null clears them. Bars merged when zoomed far
+   * out keep the up / down colours.
+   */
+  setBarColors(colors: ReadonlyMap<number, string> | null) {
+    this.barColors = colors?.size ? new Map([...colors].map(([time, c]) => [time, parseColor(c)])) : null;
     this.dropLevels();
     this.rebuild = true;
     this.changed();
@@ -470,6 +483,7 @@ export class CandleLayer extends Layer {
       shown.close[i]!,
       fixed > 0 ? -fixed * this.dpr : 1,
       this.dpr,
+      this.barColors?.get(this.time[i]!),
     );
   }
 
@@ -488,10 +502,11 @@ export class CandleLayer extends Layer {
     c: number,
     bodyMin: number,
     dpr: number,
+    paint?: RGBA,
   ) {
     const p = this.priceOrigin;
-    const color = c >= o ? this.up : this.down;
-    const wick = (c >= o ? this.wickUp : this.wickDown) ?? color;
+    const color = paint ?? (c >= o ? this.up : this.down);
+    const wick = paint ?? (c >= o ? this.wickUp : this.wickDown) ?? color;
     const line = -Math.max(1, Math.round(dpr));
     const mid = t + w / 2;
     const left = t + w * this.gap;

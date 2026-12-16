@@ -98,11 +98,23 @@ cc_compute(id_ptr, id_len, params, n_params, input, len, output, n_outputs) -> i
 | `inputs` | Columns the indicator reads, in the order it receives them (default: the classic six). At most 16; lower-case names |
 | `placement` | `overlay` (on the candles' price scale) or `pane` (own pane) |
 | `params[].kind` | `int` / `float` (with `min`, `max`, `default`, optional `step`) or `source` |
-| `outputs[].style` | `line`, `histogram` (`negativeColor` colours negative bars) or `dots` (one dot per bar, e.g. Parabolic SAR; dots do not stretch a pane's scale) |
+| `outputs[].style` | `line`, `histogram` (`negativeColor` colours negative bars) or `dots` (one dot per bar, e.g. Parabolic SAR; dots do not stretch a pane's scale): series on the indicator's scale. `markers` and `barColor` mark the price chart instead, see below |
+| `outputs[].text`, `negativeText` | `markers` only: a label of at most 12 characters beside the arrow |
+| `outputs[].colors` | `barColor` only: 1 to 8 colours the values index into |
 | `outputs[].offset` | optional `{ bars, param?, scale? }`: draw value i at bar i + `bars` + `scale` × the int parameter `param` (Ichimoku spans ahead of and behind price); past the last bar it continues at the bar spacing |
 | `fills` | `{ from, to, color, opacity, twoTone? }` — shaded area between two outputs with the same offset; `twoTone` uses `to`'s colour where `to` is on top |
 | `levels` | Horizontal reference lines |
 | `range` | Values a pane always shows (e.g. 0–100) |
+
+Signals and bar colours:
+
+- `markers`: a positive value puts an arrow under the bar pointing up (`color`, `text`), a
+  negative value an arrow over it pointing down (`negativeColor`, `negativeText`); `0` and `NaN`
+  mark nothing. Return `1` / `-1` / `0`.
+- `barColor`: the bar's candle is painted `colors[value]` (body and wick); `NaN` or an index
+  outside the list leaves the bar as it is. With bathy-chart, `CandleLayer.setBarColors()`.
+
+Neither stretches a scale, and fills join only line, histogram and dots outputs.
 
 Ids are lowercase (`[a-z0-9_.-]`), keys are identifiers, colours are `#rrggbb`.
 `ts/abi.ts` (`parseMeta`) is the authoritative validator; a module that fails it is
@@ -142,7 +154,8 @@ indicator needs no UI code.
 
 [WRITING_INDICATORS.md](WRITING_INDICATORS.md) walks through a module built with the Rust SDK
 (`sdk/rust`, crate `bathy-indicator`); `examples/orderflow` is a complete one: volume delta,
-cumulative delta and open interest against price, reading order-flow columns.
+cumulative delta, open interest against price, absorption signals and imbalance bar colours,
+reading order-flow columns.
 
 ### Not yet
 

@@ -47,14 +47,29 @@ export type ParamMeta =
  * Positive draws value i at bar i + shift (an Ichimoku cloud ahead of price), negative behind.
  */
 export type OffsetMeta = { bars: number; param?: string; scale?: 1 | -1 };
+/**
+ * How an output is drawn.
+ * - `line`, `histogram`: a series on the indicator's scale.
+ * - `dots`: one dot per bar on the indicator's scale (Parabolic SAR); dots do not stretch a pane's scale.
+ * - `markers`: signals on the price chart. A positive value puts an arrow under the bar (`color`,
+ *   `text`), a negative one an arrow over it (`negativeColor`, `negativeText`); 0 and NaN mark nothing.
+ * - `barColor`: paints the bar's candle `colors[value]`; NaN or a value outside the list leaves it as is.
+ */
+export type OutputStyle = 'line' | 'histogram' | 'dots' | 'markers' | 'barColor';
+/** Styles drawn as a series on the indicator's own scale (the others mark the price chart). */
+export const SERIES_STYLES: readonly OutputStyle[] = ['line', 'histogram', 'dots'];
 export type OutputMeta = {
   key: string;
   label: string;
-  /** `dots`: one dot per bar on the indicator's scale (Parabolic SAR); dots do not stretch a pane's scale. */
-  style: 'line' | 'histogram' | 'dots';
+  style: OutputStyle;
   color: string;
   negativeColor?: string;
   offset?: OffsetMeta;
+  /** `markers`: a short label next to the arrow of positive / negative values. */
+  text?: string;
+  negativeText?: string;
+  /** `barColor`: the palette the values index into (1 to 8 colours). */
+  colors?: string[];
 };
 /** Shaded area between two outputs; `twoTone` paints it in `to`'s colour where `to` is above `from`. */
 export type FillMeta = { from: string; to: string; color: string; opacity: number; twoTone?: boolean };
@@ -83,7 +98,8 @@ export type ModuleMeta = {
   indicators: IndicatorMeta[];
 };
 
-const LIMITS = { indicators: 256, params: 32, outputs: 16, inputs: 16, text: 120, offset: 1000 };
+const LIMITS = { indicators: 256, params: 32, outputs: 16, inputs: 16, text: 120, offset: 1000, marker: 12, colors: 8 };
+const STYLES: readonly OutputStyle[] = ['line', 'histogram', 'dots', 'markers', 'barColor'];
 /** Input names: lower-case identifiers. */
 const INPUT = /^[a-z][a-z0-9_]{0,31}$/;
 const ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -175,15 +191,31 @@ function indicator(v: unknown, sources: string[], abi: 1 | 2, where: string): In
   const outputs = list(v.outputs, LIMITS.outputs, `${where}.outputs`).map((o, i): OutputMeta => {
     const at = `${where}.outputs[${i}]`;
     if (!isObject(o)) return fail(`${at}: expected an object`);
-    if (o.style !== 'line' && o.style !== 'histogram' && o.style !== 'dots')
-      fail(`${at}.style: expected line, histogram or dots`);
+    if (!STYLES.includes(o.style as OutputStyle)) fail(`${at}.style: expected one of ${STYLES.join(', ')}`);
+    const style = o.style as OutputStyle;
+    const marker = (v: unknown, what: string) =>
+      typeof v === 'string' && v.length > 0 && v.length <= LIMITS.marker
+        ? v
+        : fail(`${what}: expected at most ${LIMITS.marker} characters`);
+    if ((o.text !== undefined || o.negativeText !== undefined) && style !== 'markers')
+      fail(`${at}: text is for markers`);
+    if ((o.colors !== undefined) !== (style === 'barColor'))
+      fail(`${at}: barColor outputs, and only they, list colors`);
+    const colors =
+      style === 'barColor'
+        ? list(o.colors, LIMITS.colors, `${at}.colors`).map((c, k) => color(c, `${at}.colors[${k}]`))
+        : undefined;
+    if (colors && !colors.length) fail(`${at}.colors: at least one colour`);
     return {
       key: key(o.key, `${at}.key`),
       label: text(o.label, `${at}.label`),
-      style: o.style as OutputMeta['style'],
+      style,
       color: color(o.color, `${at}.color`),
       ...(o.negativeColor !== undefined ? { negativeColor: color(o.negativeColor, `${at}.negativeColor`) } : {}),
       ...(o.offset !== undefined ? { offset: offset(o.offset, params, `${at}.offset`) } : {}),
+      ...(o.text !== undefined ? { text: marker(o.text, `${at}.text`) } : {}),
+      ...(o.negativeText !== undefined ? { negativeText: marker(o.negativeText, `${at}.negativeText`) } : {}),
+      ...(colors ? { colors } : {}),
     };
   });
   if (!outputs.length) fail(`${where}.outputs: at least one output`);
@@ -199,6 +231,8 @@ function indicator(v: unknown, sources: string[], abi: 1 | 2, where: string): In
           const from = key(f.from, `${at}.from`);
           const to = key(f.to, `${at}.to`);
           if (!keys.has(from) || !keys.has(to)) fail(`${at}: fills must reference outputs`);
+          const series = (k: string) => SERIES_STYLES.includes(outputs.find((o) => o.key === k)!.style);
+          if (!series(from) || !series(to)) fail(`${at}: fills join line, histogram or dots outputs`);
           const opacity = num(f.opacity, `${at}.opacity`);
           const shift = (k: string) => JSON.stringify(outputs.find((o) => o.key === k)?.offset ?? null);
           if (shift(from) !== shift(to)) fail(`${at}: a fill joins outputs with the same offset`);

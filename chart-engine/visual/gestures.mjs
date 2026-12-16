@@ -257,6 +257,21 @@ export async function gestures(dist) {
     c.setTheme(window.savedTheme);
   });
   await shot('appearance restored');
+  // Bars painted by an indicator (e.g. order-flow imbalance), then cleared again.
+  await page.evaluate(() => {
+    const k = window.demo.chart().main.layers.find((l) => 'candleStyle' in l);
+    const colors = new Map();
+    for (let i = k.size - 40; i < k.size; i += 3) colors.set(k.timeAt(i), i % 2 ? '#00c2ff' : '#ff6bd6');
+    k.setBarColors(colors);
+  });
+  await shot('bar colours set');
+  await page.evaluate(() =>
+    window.demo
+      .chart()
+      .main.layers.find((l) => 'candleStyle' in l)
+      .setBarColors(null),
+  );
+  await shot('bar colours cleared');
   // The same chart through a WebGL context shared with others draws the same pixels.
   // Both builds get the same bars, all closed (no ticking countdown).
   await page.evaluate(() => {

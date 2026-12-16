@@ -74,6 +74,28 @@ indicator asking for a column the host does not have is not run.
 The full `meta` format (parameters, output styles, offsets, fills, levels, ranges) is in
 [README.md](README.md#abi-v2--writing-an-indicator-module).
 
+## Signals and bar colours
+
+Besides series on its own scale, an indicator can mark the price chart:
+
+- a `markers` output returns `1` (arrow under the bar), `-1` (arrow over it) or `0` (nothing) per
+  bar, e.g. the example's `absorption`;
+- a `barColor` output returns an index into its `colors`, or `NaN` to leave the bar alone, e.g.
+  the example's `imbalance-bars`.
+
+A host draws markers beside the bars (bathy-chart's `MarkersLayer`, pointing at each bar's
+high or low) and passes bar colours to `CandleLayer.setBarColors()`:
+
+```ts
+const palette = meta.indicators.find((i) => i.id === 'imbalance-bars')!.outputs[0].colors!;
+const [sides] = result.outputs;
+const colors = new Map<number, string>();
+sides.forEach((k, i) => {
+  if (Number.isInteger(k) && palette[k]) colors.set(time[i], palette[k]);
+});
+candles.setBarColors(colors);
+```
+
 ## Running a module in a page
 
 ```ts

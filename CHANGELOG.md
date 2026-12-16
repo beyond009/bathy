@@ -9,6 +9,7 @@ Engine (`chart-engine`):
 - `watermark` chart option and `setWatermark()`: large faint text in the main pane, such as the
   symbol and interval.
 - A fully transparent theme `grid` colour (`'transparent'` is now understood) turns the grid off.
+- `CandleLayer.setBarColors()`: paint single bars in their own colour, keyed by bar time.
 
 Compute (`chart-compute`):
 - ABI 2: named inputs. An indicator lists the columns it reads in `meta` (`inputs`, e.g.
@@ -19,6 +20,9 @@ Compute (`chart-compute`):
   `export_module!`, and the WebAssembly exports are written for you.
 - `examples/orderflow`: a complete module built with it (volume delta, cumulative delta, open
   interest against price), and `WRITING_INDICATORS.md`, a guide to writing one.
+- Output styles `markers` (signals: an arrow under the bar for positive values, over it for
+  negative ones, with optional short text) and `barColor` (paints the bar `colors[value]`). The
+  example module gains `absorption` (markers) and `imbalance-bars` (bar colours).
 
 ## 0.1.0 (2026-12-15)
 

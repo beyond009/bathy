@@ -144,6 +144,19 @@ describe('a third-party module (examples/orderflow, built with the Rust SDK)', (
     expect(Array.from(cvd!)).toEqual([2, 1, Number.NaN, 2]);
   });
 
+  it('signals with markers and colours bars', async () => {
+    const module = await ComputeModule.load(example());
+    expect(module.indicator('absorption')!.outputs[0]).toMatchObject({ style: 'markers', text: 'Abs' });
+    expect(module.indicator('imbalance-bars')!.outputs[0]!.colors).toEqual(['#00c2ff', '#ff6bd6']);
+    const [sides] = module.compute(
+      'imbalance-bars',
+      { ratio: 3 },
+      { buy_volume: [9, 1, 1], sell_volume: [1, 9, 1] },
+      3,
+    );
+    expect(Array.from(sides!)).toEqual([0, 1, Number.NaN]);
+  });
+
   it('is not run on the classic columns, which lack order flow', async () => {
     const module = await ComputeModule.load(example());
     expect(missingInputs(module.indicator('cvd')!, columns([1, 2]))).toEqual(['buy_volume', 'sell_volume']);
@@ -210,6 +223,24 @@ describe('meta validation', () => {
     expect(meta.indicators[0]!.fills![0]!.opacity).toBe(1);
     expect(meta.indicators[0]!.inputs).toEqual(['time', 'open', 'high', 'low', 'close', 'volume']);
   });
+  it('reads markers and bar colours', () => {
+    const withOutputs = (outputs: unknown[], fills?: unknown[]) =>
+      JSON.stringify({ ...valid, indicators: [{ ...valid.indicators[0], outputs, fills }] });
+    const markers = { key: 'm', label: 'M', style: 'markers', color: '#00ff00', text: 'Buy', negativeText: 'Sell' };
+    const bars = { key: 'b', label: 'B', style: 'barColor', color: '#000000', colors: ['#FF0000', '#00ff00'] };
+    const out = parseMeta(withOutputs([markers, bars])).indicators[0]!.outputs;
+    expect(out[0]).toMatchObject({ style: 'markers', text: 'Buy', negativeText: 'Sell' });
+    expect(out[1]!.colors).toEqual(['#ff0000', '#00ff00']);
+    expect(() => parseMeta(withOutputs([{ ...markers, text: 'a long marker text' }]))).toThrow(/at most 12/);
+    expect(() => parseMeta(withOutputs([{ ...bars, colors: undefined }]))).toThrow(/list colors/);
+    expect(() => parseMeta(withOutputs([{ ...bars, colors: [] }]))).toThrow(/at least one colour/);
+    expect(() => parseMeta(withOutputs([{ ...markers, style: 'line' }]))).toThrow(/text is for markers/);
+    const line = { key: 'l', label: 'L', style: 'line', color: '#ffffff' };
+    expect(() =>
+      parseMeta(withOutputs([line, markers], [{ from: 'l', to: 'm', color: '#ffffff', opacity: 0.2 }])),
+    ).toThrow(/fills join/);
+  });
+
   it('reads named inputs in ABI 2', () => {
     const v2 = (inputs: unknown) =>
       JSON.stringify({ ...valid, abi: 2, indicators: [{ ...valid.indicators[0], inputs }] });
@@ -258,7 +289,7 @@ describe('meta validation', () => {
           { ...valid.indicators[0], outputs: [{ key: 'a', label: 'A', style: 'area', color: '#000000' }], fills: [] },
         ],
       },
-      /line, histogram or dots/,
+      /expected one of line, histogram, dots, markers, barColor/,
     ],
     [
       'fractional offset',
